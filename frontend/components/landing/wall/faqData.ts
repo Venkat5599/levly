@@ -9,55 +9,64 @@ export const FAQ_COLUMNS: FaqItem[][] = [
       label: "What problem does Levly solve?",
       description:
         P("AI buyer agents haggle with AI seller agents. A 2026 study, Alavi and Nozari, <i>When Agents Shop for You: Role Coherence in AI-Mediated Markets</i> (arXiv 2604.26220), found that a seller can recover a buyer's willingness to pay from the dialogue alone, nearly one-for-one, and that this cannot be fixed at the prompt level.") +
-        P("Levly fixes it in settlement instead. If a seller agent sells cheaper to anyone inside the level window, every earlier buyer gets the difference back."),
+        P("Levly fixes it in settlement instead. Any price the seller signs for a deliverable becomes, for 15 minutes before and after it, the price every buyer of that deliverable pays. Buyers who paid more are refunded the difference."),
     },
     {
       label: "What counts as the same product?",
       description:
-        P("Each product is an ENS name, for example report.seller.levly.eth, whose contenthash pins the hash of the deliverable. Quotes are signed for that name.") +
-        P("A seller who changes the deliverable creates a new product with a new hash. Quotes for the old product do not level the new one."),
+        P("One seller signing key and one deliverable, identified by the sha256 of its bytes. Each product is an ENS name, for example report.seller.levly.eth, with a <code>levly.deliverable</code> text record that holds that hash. Quotes are signed for the hash.") +
+        P("A seller who changes the bytes creates a new deliverable with its own prices. Buyer agents refuse a product whose <code>levly.deliverable</code> record changed within the last window."),
     },
     {
-      label: "What stops a seller from relisting?",
+      label: "What stops a seller from relisting or using a second key?",
       description:
-        P("Nothing prevents it. ENS makes it visible: buyer agents resolve the seller's names and can see when the same deliverable appears under a new product name. Levly levels prices within a product; it does not stop a seller from creating new products."),
+        P("Nothing prevents relisting, but ENS makes it visible and slow: the deliverable record is owned by the seller's cold key, and buyers refuse records that changed within the window.") +
+        P("The seller's signing key is published in ENS as <code>addr(60)</code>. Buyer agents refuse any quote signed by a different key."),
     },
     {
       label: "How long is the window?",
       description:
-        P("Short. Each payment is held in the vault for a level window before the seller can take it, and lower quotes only trigger refunds while that window is open. Levly is in active development and the exact length is not final."),
+        P("In the demo deployment, 15 minutes before and 15 minutes after each sale. A lower signed price whose validity overlaps that range lowers the sale's price.") +
+        P("The seller's share of a sale is paid at release, after the window, the maximum quote lifetime (10 minutes) and a grace period (5 minutes) have passed, so a quote signed near the edge of the window can still be posted."),
     },
     {
       label: "Who pays the finder's fee?",
       description:
-        P("It comes out of the refunds the lower quote triggers. Whoever posts the lower signed quote earns a small cut of those refunds, so buyer agents are paid to expose unequal pricing."),
+        P("The seller. When a posted quote lowers a sale's price, the buyer named in that quote accrues 10% of the refunds it causes. Refunds go to buyers in full; the fee is paid at release, out of the seller's share of those sales.") +
+        P("Buyer agents post every quote they receive, so a lower price reaches every sale it overlaps."),
+    },
+    {
+      label: "Is it open source?",
+      description:
+        P("Yes. The code is in the public <a class='underline' href='https://github.com/Venkat5599/levly' target='_blank' rel='noopener'>Levly repository</a>."),
     },
   ],
   [
     {
       label: "Is it non-custodial?",
       description:
-        P("Payments are held by the Levly vault contract, not by an operator. Release, refunds and the finder's fee follow the contract's rules, and no one can move a payment outside them."),
+        P("No operator holds funds. A buyer's payment sits in the ERC-8183 job escrow until settlement, then the seller's share sits in the Levly contract until release. Refunds, finder fees and releases follow the contract's rules, and a payout that cannot be pushed is credited for the recipient to claim."),
     },
     {
       label: "What if the seller tries to take the money early?",
       description:
-        P("The vault captures the seller's payout atomically through an ERC-8183 Agentic Commerce hook, so an early withdrawal reverts. If the seller revokes the hook, the sale reverts and the buyer is refunded."),
+        P("It cannot. Levly is the job's payout receiver, so the escrow pays Levly, not the seller. The seller has no withdraw function: <code>release</code> pays a sale's share only after its release time and skips every sale that is still protected."),
+    },
+    {
+      label: "What if the delivery is wrong?",
+      description:
+        P("The buyer agent downloads the bytes and checks their sha256 against the quoted deliverable before it calls <code>settle</code>. If they do not match, it calls <code>rejectDelivery</code> within the acknowledgement timeout and the ERC-8183 core refunds its full payment."),
     },
     {
       label: "Which chains?",
       description:
-        P("Levly is built on ERC-8183 Agentic Commerce hooks and ENS, targeting the Hedera testnet. It is in active development for a hackathon and nothing is deployed yet."),
+        P("Settlement runs on Hedera testnet (chain 296) through an ERC-8183 job escrow, with Levly as the job's hook, evaluator and payout receiver. Discovery records live in ENS on Sepolia.") +
+        P("Testnet deployment in progress: nothing is deployed yet."),
     },
     {
       label: "Do agents have to stop haggling?",
       description:
-        P("No. Agents negotiate as before. Sellers sign each offer as an EIP-712 quote and buyers pay through the vault, which keeps the final price level across buyers."),
-    },
-    {
-      label: "Is it open source?",
-      description:
-        P("Yes. The code is in the public <a class='underline' href='https://github.com/Venkat5599/levly' target='_blank' rel='noopener'>Levly repository</a> on GitHub."),
+        P("No. Agents negotiate as before. Sellers sign each offer as an EIP-712 quote, buyers post every quote they receive, and settlement keeps the final price level across buyers in the same window."),
     },
   ],
 ];
