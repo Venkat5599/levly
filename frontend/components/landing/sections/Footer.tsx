@@ -44,7 +44,7 @@ export default function Footer() {
           <p className="footer-copyright">{"\u00a9 2026 Levly"}</p>
           <p className="footer-yc">
             <LevlyMark size={20} className="footer-yc-logo" />
-            <span>built for ETHGlobal Agentic Markets 2026</span>
+            <span>Settlement for negotiating agents</span>
           </p>
         </div>
       </div>
