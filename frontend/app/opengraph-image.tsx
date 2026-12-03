@@ -22,7 +22,7 @@ export default function Image() {
           <div style={{ display: "flex" }}>settle at one&nbsp;<span style={{ color: "#34d399" }}>level price.</span></div>
         </div>
         <div style={{ display: "flex", fontSize: 26, color: "rgba(255,255,255,0.72)", borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 28 }}>
-          If a seller agent sells cheaper to anyone, every earlier buyer gets the difference back.
+          If a seller agent signs a lower price within 15 minutes of your purchase, you get the difference back.
         </div>
       </div>
     ),
