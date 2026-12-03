@@ -1,0 +1,153 @@
+/* Levly console. Palette from components/landing/levly.css (--lv-*); fonts are the landing's. */
+@font-face { src: url(/assets/fonts/inter/400.woff2); font-display: swap; font-family: Inter; font-weight: 400; }
+@font-face { src: url(/assets/fonts/inter/500.woff2); font-display: swap; font-family: Inter; font-weight: 500; }
+@font-face { src: url(/assets/fonts/inter/600.woff2); font-display: swap; font-family: Inter; font-weight: 600; }
+@font-face { src: url(/assets/fonts/display/500.woff2); font-display: swap; font-family: "Inter Tight"; font-weight: 500; }
+@font-face { src: url(/assets/fonts/geist-mono/400.woff2); font-display: swap; font-family: "Geist Mono"; font-weight: 400; }
+
+:root {
+  --cs-bg: #f6f7f6;
+  --cs-card: #ffffff;
+  --cs-ink: #141414;
+  --cs-muted: #656565;
+  --cs-ghost: #a4a4a4;
+  --cs-line: #1616160f;
+  --cs-line-2: #16161617;
+  --cs-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body:has(.cs-shell) { margin: 0; background: var(--cs-bg); }
+
+.cs-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; background: var(--cs-bg); color: var(--cs-ink); font-family: Inter, ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.cs-shell *, .cs-shell *:before, .cs-shell *:after { box-sizing: border-box; }
+
+/* ---------- sidebar ---------- */
+.cs-side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 28px; padding: 24px 16px; color: #fff;
+  background: radial-gradient(140% 60% at 0% 0%, rgba(16,185,129,.22), transparent 60%), linear-gradient(180deg, var(--lv-deep-2), var(--lv-deep) 55%); box-shadow: inset -1px 0 0 rgba(255,255,255,.06); }
+.cs-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: #fff; text-decoration: none; }
+.cs-brand-name { font: 500 18px/1 "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; }
+.cs-brand-tag { margin-left: auto; padding: 2px 8px; border-radius: 999px; font: 400 10px/16px var(--cs-mono); letter-spacing: .06em; text-transform: uppercase; color: #d1fae5; background: rgba(16,185,129,.18); box-shadow: inset 0 0 0 1px rgba(110,231,183,.3); }
+.cs-nav { display: flex; flex-direction: column; gap: 2px; }
+.cs-nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: rgba(255,255,255,.68); text-decoration: none; transition: background .15s, color .15s; }
+.cs-nav-item:hover { color: #fff; background: rgba(255,255,255,.05); }
+.cs-nav-on { color: #fff; background: rgba(16,185,129,.16); box-shadow: inset 0 0 0 1px rgba(52,211,153,.28); }
+.cs-nav-on svg { color: var(--lv-accent-on-dark); }
+.cs-side-foot { margin-top: auto; display: grid; gap: 8px; padding: 14px 12px 4px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; color: rgba(255,255,255,.56); }
+.cs-side-net { display: flex; align-items: center; gap: 8px; }
+.cs-side-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.35); }
+.cs-side-back { color: rgba(255,255,255,.72); text-decoration: none; }
+.cs-side-back:hover { color: #fff; }
+
+/* ---------- main ---------- */
+.cs-main { padding: 36px 40px 72px; max-width: 1240px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; }
+.cs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.cs-title { margin: 0 0 6px; font: 500 30px/36px "Inter Tight", Inter, sans-serif; letter-spacing: -.02em; }
+.cs-sub { margin: 0; max-width: 640px; font-size: 14px; line-height: 22px; color: var(--cs-muted); }
+.cs-back { width: max-content; font-size: 13px; color: var(--lv-accent-text); text-decoration: none; }
+.cs-back:before { content: "\2190  "; }
+
+.cs-pill { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; background: #fff; box-shadow: 0 0 0 1px var(--cs-line-2); }
+.cs-pill-dot { width: 8px; height: 8px; border-radius: 50%; }
+.cs-pill-on { color: #065f46; }
+.cs-pill-on .cs-pill-dot { background: var(--lv-accent); box-shadow: 0 0 0 3px rgba(16,185,129,.18); }
+.cs-pill-off { color: #b42318; }
+.cs-pill-off .cs-pill-dot { background: #f04438; box-shadow: 0 0 0 3px rgba(240,68,56,.15); }
+.cs-pill-time { font: 400 11px/1 var(--cs-mono); color: var(--cs-ghost); }
+
+.cs-card { background: var(--cs-card); border-radius: 18px; padding: 22px 24px; box-shadow: 0 0 0 1px var(--cs-line), 0 6px 16px -10px rgba(0,0,0,.08); }
+.cs-h2 { margin: 0 0 14px; font: 600 16px/22px Inter, sans-serif; }
+.cs-h3 { margin: 22px 0 10px; font: 600 14px/20px Inter, sans-serif; }
+.cs-muted { color: var(--cs-muted); }
+.cs-note { margin: -6px 0 14px; font-size: 13px; line-height: 20px; }
+.cs-mono { font-family: var(--cs-mono); font-size: 12.5px; }
+.cs-break { overflow-wrap: anywhere; }
+.cs-link { color: var(--lv-accent-text); text-decoration: none; }
+.cs-link:hover { text-decoration: underline; }
+.cs-pos { color: var(--lv-accent-text); }
+.cs-neg { color: #b42318; }
+.cs-bad { color: #b42318; font-size: 13px; }
+.cs-error { margin: 0; padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 20px; color: #912018; background: #fef3f2; box-shadow: inset 0 0 0 1px #fecdca; overflow-wrap: anywhere; }
+.cs-empty { padding: 28px; border-radius: 14px; text-align: center; font-size: 14px; color: var(--cs-muted); background: repeating-linear-gradient(135deg, #fafafa 0 10px, #f5f5f5 10px 20px); }
+.cs-code { display: block; padding: 8px 10px; border-radius: 8px; background: #f5f5f5; font: 400 12px/18px var(--cs-mono); overflow-wrap: anywhere; }
+
+/* disconnected */
+.cs-disconnected { border-left: 3px solid #f04438; }
+.cs-disc-head { display: flex; gap: 14px; align-items: flex-start; }
+.cs-disc-head .cs-h2 { margin-bottom: 4px; }
+.cs-disc-head p { margin: 0; font-size: 14px; line-height: 22px; }
+.cs-disc-icon { flex-shrink: 0; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-weight: 600; color: #b42318; background: #fef3f2; }
+.cs-missing { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+.cs-missing li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; padding: 10px 14px; border-radius: 12px; background: #fafafa; box-shadow: inset 0 0 0 1px var(--cs-line); font-size: 13px; }
+.cs-missing code { font: 400 13px/18px var(--cs-mono); color: var(--cs-ink); }
+.cs-disconnected .cs-error { margin-top: 14px; }
+
+/* deployment strip */
+.cs-deploy { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 12px 16px; border-radius: 14px; font-size: 13px; color: var(--cs-muted); background: #ecfdf5; box-shadow: inset 0 0 0 1px #a7f3d0; }
+.cs-deploy b { color: #065f46; font-weight: 400; }
+
+/* stats */
+.cs-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.cs-stat { padding: 16px 18px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--cs-line); }
+.cs-stat-label { font: 400 11px/16px var(--cs-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--cs-muted); margin-bottom: 8px; }
+.cs-stat-value { font: 500 24px/30px "Inter Tight", Inter, sans-serif; letter-spacing: -.01em; }
+.cs-stat-unit { margin-left: 6px; font: 400 12px/1 Inter, sans-serif; color: var(--cs-ghost); }
+
+/* tables */
+.cs-table-wrap { overflow-x: auto; margin: 0 -8px; }
+.cs-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cs-table th { padding: 8px; text-align: left; font: 400 11px/16px var(--cs-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--cs-muted); white-space: nowrap; }
+.cs-table td { padding: 11px 8px; border-top: 1px solid var(--cs-line); vertical-align: top; white-space: nowrap; }
+.cs-table tbody tr:hover td { background: #fafcfb; }
+.cs-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+
+.cs-badge { display: inline-flex; align-items: center; margin-left: 0; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #f2f4f7; color: #344054; }
+.cs-kv .cs-badge { margin-left: 10px; }
+.cs-badge-pending { background: #fffaeb; color: #93370d; }
+.cs-badge-completed { background: #ecfdf5; color: #065f46; }
+.cs-badge-released { background: #eef4ff; color: #3538cd; }
+.cs-badge-dropped { background: #fef3f2; color: #b42318; }
+
+/* key / value */
+.cs-kv { display: grid; gap: 10px; }
+.cs-kv > div { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: center; gap: 4px 14px; font-size: 13.5px; }
+.cs-kv > div > :nth-child(n+3) { grid-column: 2; justify-self: start; }
+.cs-k { display: inline-block; font: 400 11px/16px var(--cs-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--cs-muted); }
+.cs-field .cs-k { min-width: 0; margin-right: 6px; }
+
+/* timeline */
+.cs-timeline { list-style: none; margin: 0; padding: 0 0 0 6px; }
+.cs-event { position: relative; display: flex; gap: 14px; padding: 0 0 16px 0; }
+.cs-event:before { content: ""; position: absolute; left: 4px; top: 14px; bottom: 0; width: 1px; background: var(--cs-line-2); }
+.cs-event:last-child:before { display: none; }
+.cs-event-dot { flex-shrink: 0; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: #d0d5dd; box-shadow: 0 0 0 3px #fff; }
+.cs-ev-Refunded, .cs-ev-PriceLevelled { background: var(--lv-accent); }
+.cs-ev-FinderAccrued, .cs-ev-FinderPaid { background: #0e9f6e; }
+.cs-ev-Released { background: #6172f3; }
+.cs-ev-SaleDropped { background: #f04438; }
+.cs-ev-SaleOpened, .cs-ev-SaleCompleted { background: #344054; }
+.cs-event-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 14px; }
+.cs-event-fields { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; font-size: 13px; }
+
+/* ledgers */
+.cs-ledgers { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+.cs-ledger-head { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.cs-ledger-head .cs-h2 { margin-bottom: 2px; }
+.cs-net { text-align: right; font: 500 22px/28px "Inter Tight", Inter, sans-serif; }
+.cs-net .cs-k { display: block; min-width: 0; }
+.cs-ledger-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.cs-ledger-title { margin-bottom: 6px; font: 400 11px/16px var(--cs-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--cs-ink); }
+.cs-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--cs-line); font-size: 13px; }
+
+@media (max-width: 1100px) { .cs-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  .cs-shell { grid-template-columns: 1fr; }
+  .cs-side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; }
+  .cs-nav { flex-direction: row; }
+  .cs-side-foot { display: none; }
+  .cs-main { padding: 24px 16px 56px; }
+  .cs-head { flex-direction: column; }
+  .cs-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cs-ledgers { grid-template-columns: 1fr; }
+  .cs-kv > div { grid-template-columns: 1fr; }
+  .cs-kv > div > :nth-child(n+3) { grid-column: 1; }
+}
