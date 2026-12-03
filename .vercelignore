@@ -1,0 +1,10 @@
+.git
+node_modules
+**/node_modules
+**/.next
+contracts/lib
+contracts/out
+contracts/cache
+ens/.state
+.env
+.env.addresses
