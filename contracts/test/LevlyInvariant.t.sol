@@ -17,6 +17,7 @@ contract LevlyHandler is Test {
     uint256 public sellerKey;
     address public seller;
     bytes32 public immutable D = sha256("report bytes");
+    bytes32 public immutable D2 = sha256("second report");
 
     address[] public actors;
     uint256[] public jobs;
@@ -48,11 +49,15 @@ contract LevlyHandler is Test {
         return abi.encodePacked(r, s, v);
     }
 
+    function _d(uint256 seed) internal view returns (bytes32) {
+        return seed % 2 == 0 ? D : D2;
+    }
+
     function buy(uint256 actorSeed, uint256 price) external {
         address buyer = actors[actorSeed % actors.length];
-        price = bound(price, 0, 1_000e6);
+        price = bound(price, 1, 1_000e6);
         uint64 nowTs = uint64(block.timestamp);
-        Levly.Quote memory q = Levly.Quote(seller, buyer, D, price, nowTs, nowTs + 60, nonce++);
+        Levly.Quote memory q = Levly.Quote(seller, buyer, _d(price), price, nowTs, nowTs + 60, nonce++);
         bytes memory sig = _sign(q);
         vm.prank(buyer);
         uint256 jobId =
@@ -79,9 +84,20 @@ contract LevlyHandler is Test {
         price = bound(price, 0, 1_000e6);
         back = bound(back, 0, 1_800);
         uint64 from = uint64(block.timestamp - back);
-        Levly.Quote memory q = Levly.Quote(seller, finder, D, price, from, from + 300, nonce++);
+        Levly.Quote memory q = Levly.Quote(seller, finder, _d(actorSeed), price, from, from + 300, nonce++);
         bytes memory sig = _sign(q);
         vm.prank(finder);
+        try levly.postQuote(q, sig) {} catch {}
+    }
+
+    /// Multi-step drops to tiny prices (0 or 1 unit) by a second finder, then a replay of the same quote.
+    function postTiny(uint256 actorSeed, bool zero) external {
+        address finder = actors[(actorSeed + 1) % actors.length];
+        uint64 nowTs = uint64(block.timestamp);
+        Levly.Quote memory q = Levly.Quote(seller, finder, _d(actorSeed), zero ? 0 : 1, nowTs, nowTs + 60, nonce++);
+        bytes memory sig = _sign(q);
+        vm.prank(finder);
+        try levly.postQuote(q, sig) {} catch {}
         try levly.postQuote(q, sig) {} catch {}
     }
 
@@ -89,17 +105,21 @@ contract LevlyHandler is Test {
         return jobs[seed % jobs.length];
     }
 
+    function _submit(uint256 jobId) internal {
+        bytes32 d = levly.quoteOf(jobId).deliverable;
+        vm.prank(seller);
+        try core.submit(jobId, d, "") {} catch {}
+    }
+
     function submit(uint256 seed) external {
         if (jobs.length == 0) return;
-        vm.prank(seller);
-        try core.submit(_job(seed), D, "") {} catch {}
+        _submit(_job(seed));
     }
 
     function submitAndSettle(uint256 seed) external {
         if (jobs.length == 0) return;
         uint256 jobId = _job(seed);
-        vm.prank(seller);
-        try core.submit(jobId, D, "") {} catch {}
+        _submit(jobId);
         vm.prank(levly.saleOf(jobId).buyer);
         try levly.settle(jobId) {
             ++ghostSettled;
@@ -132,11 +152,11 @@ contract LevlyHandler is Test {
     }
 
     function warp(uint256 dt) external {
-        vm.warp(block.timestamp + bound(dt, 1, 1_200));
+        vm.warp(block.timestamp + bound(dt, 1, 2_000));
     }
 
-    function release() external {
-        levly.release(levly.bookIdOf(seller, D));
+    function release(uint256 seed) external {
+        levly.release(levly.bookIdOf(seller, _d(seed)));
     }
 
     function freeze(uint256 actorSeed, bool frozen) external {
@@ -160,13 +180,13 @@ contract LevlyInvariantTest is LevlyFixture {
         targetContract(address(handler));
     }
 
-    /// Levly's token balance equals the unreleased seller shares of completed sales plus credits.
-    function invariant_balanceEqualsSharesPlusCredits() public view {
+    /// Levly's token balance equals the floors of completed, unreleased sales plus credits.
+    function invariant_balanceEqualsFloorsPlusCredits() public view {
         uint256 expected;
         uint256 n = handler.jobCount();
         for (uint256 i; i < n; ++i) {
             Levly.Sale memory s = levly.saleOf(handler.jobs(i));
-            if (s.status == Levly.SaleStatus.Completed) expected += s.floor - s.feePaid;
+            if (s.status == Levly.SaleStatus.Completed) expected += s.floor;
         }
         for (uint256 i; i < handler.actorCount(); ++i) {
             expected += levly.credit(handler.actors(i));
@@ -176,10 +196,18 @@ contract LevlyInvariantTest is LevlyFixture {
     }
 
     function afterInvariant() external view {
+        uint256 released;
+        uint256 fees;
+        for (uint256 i; i < handler.jobCount(); ++i) {
+            Levly.Sale memory s = levly.saleOf(handler.jobs(i));
+            if (s.status == Levly.SaleStatus.Released) ++released;
+            fees += s.feePaid;
+        }
         console2.log("settled sales in run:", handler.ghostSettled(), "jobs:", handler.jobCount());
+        console2.log("released sales:", released, "finder fees paid:", fees);
     }
 
-    /// Every completed or released sale satisfies price = refunded + feePaid + sellerShare.
+    /// Every completed or released sale has refunded + floor == price and feePaid <= floor.
     function invariant_perSaleAccounting() public view {
         uint256 n = handler.jobCount();
         for (uint256 i; i < n; ++i) {
@@ -188,7 +216,17 @@ contract LevlyInvariantTest is LevlyFixture {
                 assertEq(s.price, s.refunded + s.floor);
                 assertLe(s.feePaid, s.floor);
             }
+            if (s.status != Levly.SaleStatus.Released) assertEq(s.feePaid, 0);
             assertLe(s.floor, s.price);
+            assertLe(levly.findersOf(s.jobId).length, 8);
         }
+    }
+
+    /// No book ever stores more than MAX_POINTS points.
+    function invariant_pointsBounded() public view {
+        (, Levly.Point[] memory p1) = levly.getBook(levly.bookIdOf(seller, handler.D()));
+        (, Levly.Point[] memory p2) = levly.getBook(levly.bookIdOf(seller, handler.D2()));
+        assertLe(p1.length, 64);
+        assertLe(p2.length, 64);
     }
 }
