@@ -8,6 +8,7 @@ const LINKS = [
   { label: "How it works", href: "#how-it-works" },
   { label: "Roles", href: "#roles" },
   { label: "FAQ", href: "#faq" },
+  { label: "Console", href: "/console" },
 ];
 
 export default function HeaderView({ b, k }: { b: Bind; k: Kids }) {
@@ -84,9 +85,9 @@ export default function HeaderView({ b, k }: { b: Bind; k: Kids }) {
               </button>
             </a>
             <div className={"w-0 overflow-hidden header-sign-up-wrapper md-max:hidden"}>
-              <a href={"#how-it-works"} className={"block"}>
-                <button aria-label={"How it works"} className={"rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-primary py-7 px-16 whitespace-nowrap"}>
-                  <span className={"flex items-center gap-4 justify-center text-label-normal text-body-dark-label"}>{"How it works"}</span>
+              <a href={"/console"} className={"block"}>
+                <button aria-label={"Open the console"} className={"rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-primary py-7 px-16 whitespace-nowrap"}>
+                  <span className={"flex items-center gap-4 justify-center text-label-normal text-body-dark-label"}>{"Console"}</span>
                 </button>
               </a>
             </div>
