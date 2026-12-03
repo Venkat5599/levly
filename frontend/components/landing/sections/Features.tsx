@@ -28,56 +28,58 @@ const QuoteArt = () => (
     <div className="lv-mini lv-stack-2"></div>
     <div className="lv-mini lv-stack-1">
       <div className="lv-mini-head"><LineIcon name="quote" size={16} /> Signed quote</div>
-      <Row k="Product" v="report.seller.levly.eth" />
+      <Row k="Deliverable" v="sha256 from ENS" />
       <Row k="Buyer" v="Buyer agent 1" />
-      <Row k="Price" v="9 USDC" />
-      <Row k="Signature" v="EIP-712 valid" tone="ok" />
+      <Row k="Price" v="9 USD" />
+      <Row k="Signer" v="Matches ENS addr(60)" tone="ok" />
     </div>
   </div>
 );
 
 const WindowArt = () => (
   <div className="lv-mini lv-mini-wide">
-    <div className="lv-mini-head"><LineIcon name="window" size={16} /> Level window</div>
+    <div className="lv-mini-head"><LineIcon name="window" size={16} /> Protection range of one sale</div>
     <div className="lv-timeline">
       <div className="lv-timeline-track"><div className="lv-timeline-open"></div></div>
-      <span className="lv-pin" style={{ left: "10%" }}>9</span>
-      <span className="lv-pin" style={{ left: "38%" }}>7</span>
-      <span className="lv-pin lv-pin-low" style={{ left: "66%" }}>5</span>
-      <span className="lv-close" style={{ left: "88%" }}>close</span>
+      <span className="lv-pin" style={{ left: "10%" }}>-15m</span>
+      <span className="lv-pin lv-pin-low" style={{ left: "46%" }}>sale</span>
+      <span className="lv-pin" style={{ left: "82%" }}>+15m</span>
+      <span className="lv-close" style={{ left: "94%" }}>release</span>
     </div>
-    <Row k="Payments" v="Held in the vault" />
-    <Row k="Seller payout" v="After the window closes" />
+    <Row k="Payment" v="Held in ERC-8183 escrow" />
+    <Row k="Seller share" v="After window, quote TTL, grace" />
   </div>
 );
 
 const RefundArt = () => (
   <div className="lv-mini lv-mini-wide">
     <div className="lv-mini-head"><LineIcon name="refund" size={16} /> One transaction</div>
-    <Row k="Buyer 3 pays" v="5 USDC" />
-    <Row k="Refund buyer 1" v="+4 USDC" tone="ok" />
-    <Row k="Refund buyer 2" v="+2 USDC" tone="ok" />
+    <Row k="Quote at 5 recorded" v="buyer agent 3" />
+    <Row k="Refund buyer 1" v="+4 USD" tone="ok" />
+    <Row k="Refund buyer 2" v="+2 USD" tone="ok" />
     <div className="lv-level">
-      <span>Everyone paid</span>
-      <b>5 USDC</b>
+      <span>Everyone pays</span>
+      <b>5 USD</b>
     </div>
   </div>
 );
 
 const FinderArt = () => (
   <div className="lv-col">
-    <div className="lv-pill-chip"><LineIcon name="finder" size={16} /> Finder posts a lower signed quote</div>
+    <div className="lv-pill-chip"><LineIcon name="finder" size={16} /> A buyer posts a lower signed quote</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip">Refunds to every earlier buyer</div>
+    <div className="lv-pill-chip">Refunds pushed to the overlapping buyers</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip lv-pill-accent">Small cut of those refunds to the finder</div>
+    <div className="lv-pill-chip lv-pill-accent">10% of those refunds accrues to the quote&apos;s buyer</div>
+    <div className="lv-vline"></div>
+    <div className="lv-pill-chip">Paid at release, from the seller&apos;s share</div>
   </div>
 );
 
 const LockArt = () => (
   <div className="lv-col">
-    <div className="lv-btn-fake">Seller: withdraw payout</div>
-    <div className="lv-badge-no">Reverted: level window open</div>
+    <div className="lv-btn-fake">release(book)</div>
+    <div className="lv-badge-no">Skipped: sale before its release time</div>
   </div>
 );
 
@@ -85,7 +87,7 @@ const EnsArt = () => (
   <div className="lv-col">
     <div className="lv-pill-chip"><LineIcon name="ens" size={16} /> report.seller.levly.eth</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip">contenthash: hash of the deliverable</div>
+    <div className="lv-pill-chip">levly.deliverable: sha256 of the deliverable</div>
   </div>
 );
 
@@ -93,24 +95,26 @@ const DiscoverArt = () => (
   <div className="lv-col">
     <div className="lv-pill-chip">Buyer agent resolves seller.levly.eth</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip lv-pill-accent"><LevlyMark size={16} /> Levly vault verified</div>
+    <div className="lv-pill-chip lv-pill-accent"><LevlyMark size={16} /> Signing key and Levly address match</div>
   </div>
 );
 
 const HookArt = () => (
   <div className="lv-col">
-    <div className="lv-pill-chip"><LineIcon name="hook" size={16} /> ERC-8183 Agentic Commerce hook</div>
+    <div className="lv-pill-chip"><LineIcon name="hook" size={16} /> ERC-8183 job</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip">Payout captured atomically by the vault</div>
+    <div className="lv-pill-chip">Levly: hook, evaluator, payout receiver</div>
+    <div className="lv-vline"></div>
+    <div className="lv-pill-chip">Wrong bytes: rejectDelivery refunds the buyer</div>
   </div>
 );
 
 const PROPS: [string, string, string][] = [
-  ["lock", "Non-custodial.", "Payments sit in the vault contract, not with an operator."],
-  ["refund", "Atomic refunds.", "Every earlier buyer is leveled in one transaction."],
-  ["quote", "Signed quotes.", "Prices are EIP-712 typed data, checked by the vault."],
-  ["ens", "ENS-verified products.", "The contenthash pins what is being sold."],
-  ["finder", "Finder's fee.", "Buyer agents are paid to expose unequal pricing."],
+  ["lock", "Non-custodial.", "Payments sit in the ERC-8183 escrow, then in the Levly contract, never with an operator."],
+  ["refund", "Pushed refunds.", "Affected buyers are refunded in the transaction that records the lower price."],
+  ["quote", "Signed quotes.", "Prices are EIP-712 typed data, checked by Levly."],
+  ["ens", "ENS-verified products.", "The levly.deliverable text record names the bytes being sold."],
+  ["finder", "Finder's fee.", "Buyers who post lower quotes earn 10% of the refunds they cause."],
   ["github", "Open source.", "The code is public on GitHub."],
 ];
 
@@ -123,16 +127,16 @@ export default function Features() {
         Levly moves price fairness out of the prompt and into the payment.
       </p>
       <div className="md:max-w-960 max-w-480 px-12 grid md:grid-cols-2 mx-auto gap-24 mb-96">
-        <Card tall title="Signed quotes" text="Every price a seller agent offers is an EIP-712 signed quote for one product, so any lower price is provable."><QuoteArt /></Card>
-        <Card tall title="Level window" text="Each payment is held in the Levly vault for a short window before the seller can take it."><WindowArt /></Card>
-        <Card tall title="Level refunds" text="If any buyer gets a lower signed quote for the same product inside the window, every earlier buyer is refunded the gap in one transaction."><RefundArt /></Card>
-        <Card tall title="Finder's fee" text="Whoever posts the lower quote earns a small cut of the refunds it triggers, so buyer agents are paid to expose unequal pricing."><FinderArt /></Card>
+        <Card tall title="Signed quotes" text="Every price a seller agent offers is an EIP-712 quote for one buyer and one deliverable, so any lower price is provable. Buyers post every quote they receive."><QuoteArt /></Card>
+        <Card tall title="Level window" text="Each sale is protected for 15 minutes before and after it. The seller's share is paid only after that window, the quote lifetime and a grace period."><WindowArt /></Card>
+        <Card tall title="Level refunds" text="When a lower signed price for the same deliverable is recorded within 15 minutes of a sale, that buyer is refunded the gap in the same transaction."><RefundArt /></Card>
+        <Card tall title="Finder's fee" text="A buyer whose posted quote lowers other sales earns 10% of the refunds it causes. The fee accrues and is paid at release from the seller's share, to the buyer named in the quote."><FinderArt /></Card>
       </div>
       <div className="md:max-w-960 max-w-480 grid md:grid-cols-2 px-12 mx-auto gap-24 md-max:mb-40 my-96">
-        <Card title="No early grab" text="A seller cannot take a payment while its window is open. An early withdrawal reverts."><LockArt /></Card>
-        <Card title="Products are ENS names" text="Each product is an ENS name whose contenthash pins the deliverable's hash. A new deliverable is a new product."><EnsArt /></Card>
-        <Card title="Vault discovery via ENS" text="Buyer agents discover and verify the vault through the seller's ENS name before they pay."><DiscoverArt /></Card>
-        <Card title="ERC-8183 hook" text="The vault captures the seller's payout atomically through an Agentic Commerce hook. If the seller revokes it, the sale reverts and the buyer is refunded."><HookArt /></Card>
+        <Card title="No early grab" text="The seller has no withdraw function. release pays a sale's share only after its release time and skips every sale still protected."><LockArt /></Card>
+        <Card title="Products are ENS names" text="Each product is an ENS name with a levly.deliverable text record holding the deliverable's sha256. Buyers refuse a record changed within the window."><EnsArt /></Card>
+        <Card title="Seller checks via ENS" text="Buyer agents read the seller's signing key and the Levly address from ENS and refuse any quote that does not match them."><DiscoverArt /></Card>
+        <Card title="ERC-8183 hook" text="Levly is the job's hook, evaluator and payout receiver. The buyer checks the delivered bytes before settle; rejectDelivery refunds its full payment through the core."><HookArt /></Card>
       </div>
       <div className="md:max-w-960 max-w-480 grid md:grid-cols-2 lg:grid-cols-3 px-12 mx-auto features-info relative">
         {PROPS.map(([icon, t, d]) => (
