@@ -3,3 +3,5 @@ docs/research/
 .env.*
 !.env.example
 .env.addresses
+node_modules/
+.next/
