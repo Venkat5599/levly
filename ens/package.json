@@ -1,0 +1,22 @@
+{
+  "name": "levly-ens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "register": "bun --env-file=../.env register.ts",
+    "seller": "bun --env-file=../.env seller.ts",
+    "product": "bun --env-file=../.env product.ts",
+    "verify-abi": "bun --env-file=../.env verify-abi.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "levly-sdk": "workspace:*",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/bun": "1.3.8"
+  }
+}
