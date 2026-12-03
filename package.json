@@ -1,0 +1,10 @@
+{
+  "name": "levly",
+  "private": true,
+  "workspaces": ["packages/*", "agents", "ens", "frontend"],
+  "scripts": {
+    "test": "cd contracts && forge test && cd .. && bun test --cwd packages/levly-sdk && bun test --cwd agents",
+    "e2e:local": "bun run --cwd agents e2e:local",
+    "experiment": "bun run --cwd agents experiment"
+  }
+}
