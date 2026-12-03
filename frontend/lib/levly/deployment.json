@@ -1,0 +1,17 @@
+{
+  "chainId": 296,
+  "core": "0x7f472BE96Dff85856f2b2D0f220E388b59a92936",
+  "deployBlock": 43889984,
+  "deployTimestamp": 1796325662,
+  "levly": "0x2487BF830A40978E62E3B0f43B40594A141a6a6D",
+  "params": {
+    "ackTimeout": 600,
+    "finderFeeBps": 1000,
+    "maxQuoteTtl": 600,
+    "minJobLifetime": 3600,
+    "postGrace": 300,
+    "scheduleService": "0x000000000000000000000000000000000000016B",
+    "window": 900
+  },
+  "token": "0x0a89c896765960c873D243bfD08f3e9A8d85DEBf"
+}
