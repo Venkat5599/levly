@@ -16,9 +16,13 @@ import {LevlyFixture, FreezableUSDC, MockScheduleService} from "./utils/LevlyFix
 contract LevlyTest is LevlyFixture {
     bytes32 internal constant PRICE_LEVELLED = keccak256("PriceLevelled(bytes32,uint256,address,uint256)");
     bytes32 internal constant REFUNDED = keccak256("Refunded(bytes32,uint256,address,uint256)");
+    bytes32 internal constant FINDER_ACCRUED = keccak256("FinderAccrued(bytes32,uint256,address,uint256)");
     bytes32 internal constant FINDER_PAID = keccak256("FinderPaid(bytes32,uint256,address,uint256)");
     bytes32 internal constant CREDITED = keccak256("Credited(address,uint256)");
     bytes32 internal constant SALE_DROPPED = keccak256("SaleDropped(bytes32,uint256)");
+    bytes32 internal constant QUOTE_RECORDED =
+        keccak256("QuoteRecorded(bytes32,address,address,uint256,uint64,uint64,bool)");
+    uint256 internal constant SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
 
     function _count(Vm.Log[] memory logs, bytes32 topic) internal view returns (uint256 n) {
         for (uint256 i; i < logs.length; ++i) {
@@ -26,10 +30,14 @@ contract LevlyTest is LevlyFixture {
         }
     }
 
+    function _points() internal view returns (Levly.Point[] memory pts) {
+        (, pts) = levly.getBook(_bookId());
+    }
+
     // ================================================================ CUJ 1
 
     /// Sales at 9 and 7 whose own quotes do not overlap each other's range; a posted quote at 5
-    /// overlaps both. Exactly the CUJ 1 numbers: 4, 2 and a fee of 0.6.
+    /// overlaps both: refunds 4 and 2 at once, fees 0.4 + 0.2 accrued and paid at release.
     function test_CUJ1_postedLowerQuoteRefundsEarlierBuyers() public {
         uint64 t0 = _now();
         uint256 j1 = _buyComplete(b1, 9 * U);
@@ -48,31 +56,33 @@ contract LevlyTest is LevlyFixture {
 
         assertEq(usdc.balanceOf(b1), 4 * U);
         assertEq(usdc.balanceOf(b2), 2 * U);
-        assertEq(usdc.balanceOf(b3), 600_000);
+        assertEq(usdc.balanceOf(b3), 0);
         assertEq(_count(logs, PRICE_LEVELLED), 1);
         assertEq(_count(logs, REFUNDED), 2);
-        assertEq(_count(logs, FINDER_PAID), 2);
+        assertEq(_count(logs, FINDER_ACCRUED), 2);
+        assertEq(_count(logs, FINDER_PAID), 0);
+        assertEq(levly.accruedFee(j1, b3), 400_000);
+        assertEq(levly.accruedFee(j2, b3), 200_000);
+        assertEq(usdc.balanceOf(address(levly)), 10 * U); // the two floors
 
-        Levly.Sale memory s1 = levly.saleOf(j1);
-        assertEq(s1.floor, 5 * U);
-        assertEq(s1.refunded, 4 * U);
-        assertEq(s1.feePaid, 400_000);
-        Levly.Sale memory s2 = levly.saleOf(j2);
-        assertEq(s2.refunded, 2 * U);
-        assertEq(s2.feePaid, 200_000);
-        // Levly holds the seller shares: (5 - 0.4) + (5 - 0.2)
-        assertEq(usdc.balanceOf(address(levly)), 9_400_000);
-
-        // Posting the same quote again changes nothing.
+        // Posting the same quote again is ignored without revert.
         vm.recordLogs();
-        vm.prank(b3);
+        vm.prank(stranger);
         levly.postQuote(q, sig);
-        assertEq(_count(vm.getRecordedLogs(), PRICE_LEVELLED), 0);
+        assertEq(vm.getRecordedLogs().length, 0);
+
+        vm.recordLogs();
+        _releaseAfter(j2);
+        assertEq(_count(vm.getRecordedLogs(), FINDER_PAID), 2);
         assertEq(usdc.balanceOf(b3), 600_000);
+        assertEq(usdc.balanceOf(seller), 9_400_000);
+        assertEq(usdc.balanceOf(address(levly)), 0);
+        assertEq(levly.saleOf(j1).feePaid, 400_000);
+        assertEq(levly.saleOf(j2).feePaid, 200_000);
     }
 
     /// Both sales inside each other's window: B2's quote at 7 levels B1 when it is used, then the
-    /// posted 5 levels both. B1 still nets to 5 in total.
+    /// posted 5 levels both: B1 refunded 2 then 2, B2 refunded 2, fee 0.4 (CUJ 1 as specified).
     function test_CUJ1_overlappingSalesNetToFloor() public {
         uint256 j1 = _buyComplete(b1, 9 * U);
         vm.warp(block.timestamp + 100);
@@ -86,9 +96,11 @@ contract LevlyTest is LevlyFixture {
         _post(_qNow(b3, 5 * U));
         assertEq(usdc.balanceOf(b1), 4 * U);
         assertEq(usdc.balanceOf(b2), 2 * U);
-        assertEq(usdc.balanceOf(b3), 400_000); // fee only on the refund caused by the posted quote
         assertEq(levly.saleOf(j1).floor, 5 * U);
         assertEq(levly.saleOf(j2).floor, 5 * U);
+        _releaseAfter(j2);
+        assertEq(usdc.balanceOf(b3), 400_000); // fee only on the refund caused by the posted quote
+        assertEq(usdc.balanceOf(seller), 9_600_000);
     }
 
     // ================================================================ CUJ 2
@@ -101,7 +113,7 @@ contract LevlyTest is LevlyFixture {
         Levly.Sale memory s = levly.saleOf(j2);
         assertEq(s.floor, 5 * U);
         assertEq(uint8(s.status), uint8(Levly.SaleStatus.Pending));
-        assertEq(levly.pendingFindersOf(j2).length, 0);
+        assertEq(levly.findersOf(j2).length, 0);
 
         _submit(j2);
         vm.recordLogs();
@@ -121,17 +133,17 @@ contract LevlyTest is LevlyFixture {
     function test_CUJ3_sellerCannotTakeMoneyEarly() public {
         uint256 j = _buyComplete(b1, 9 * U);
         Levly.Sale memory s = levly.saleOf(j);
-        assertEq(s.protectedUntil, s.paidAt + WINDOW);
+        assertEq(s.releaseAt, s.paidAt + WINDOW + TTL + GRACE);
 
         levly.release(_bookId());
         assertEq(usdc.balanceOf(seller), 0);
         assertEq(usdc.balanceOf(address(levly)), 9 * U);
 
-        vm.warp(s.protectedUntil);
+        vm.warp(s.releaseAt);
         levly.release(_bookId());
         assertEq(usdc.balanceOf(seller), 0);
 
-        vm.warp(s.protectedUntil + 1);
+        vm.warp(s.releaseAt + 1);
         vm.prank(stranger);
         levly.release(_bookId());
         assertEq(usdc.balanceOf(seller), 9 * U);
@@ -145,18 +157,18 @@ contract LevlyTest is LevlyFixture {
         assertEq(usdc.balanceOf(seller), 9 * U);
     }
 
-    function test_CUJ3_releaseSkipsUnprotectedOnlyAndPaysShareAfterFees() public {
+    function test_CUJ3_releaseSkipsUndueAndPaysShareAfterFees() public {
         uint256 j1 = _buyComplete(b1, 10 * U);
         vm.warp(block.timestamp + 500);
         uint256 j2 = _buyComplete(b2, 10 * U);
-        _post(_qNow(b3, 8 * U)); // both sales: refund 2, fee 0.2
-        vm.warp(levly.saleOf(j1).protectedUntil + 1);
-        levly.release(_bookId());
+        _post(_qNow(b3, 8 * U)); // both sales: refund 2, fee 0.2 accrued
+        _releaseAfter(j1);
         assertEq(usdc.balanceOf(seller), 7_800_000);
+        assertEq(usdc.balanceOf(b3), 200_000);
         assertEq(uint8(levly.saleOf(j2).status), uint8(Levly.SaleStatus.Completed));
-        vm.warp(levly.saleOf(j2).protectedUntil + 1);
-        levly.release(_bookId());
+        _releaseAfter(j2);
         assertEq(usdc.balanceOf(seller), 15_600_000);
+        assertEq(usdc.balanceOf(b3), 400_000);
         assertEq(usdc.balanceOf(address(levly)), 0);
     }
 
@@ -198,42 +210,53 @@ contract LevlyTest is LevlyFixture {
 
     // ================================================================ levelling details
 
-    function test_pendingSaleLevellingPaidAtCompletion() public {
+    function test_pendingSaleLevellingPaidAtCompletionAndRelease() public {
         uint256 j = _buy(b1, 10 * U);
         vm.recordLogs();
         _post(_qNow(b3, 6 * U));
         assertEq(_count(vm.getRecordedLogs(), PRICE_LEVELLED), 1);
-        assertEq(levly.pendingFee(j, b3), 400_000);
+        assertEq(levly.accruedFee(j, b3), 400_000);
         assertEq(usdc.balanceOf(b1), 0);
-        assertEq(usdc.balanceOf(b3), 0);
         _post(_qNow(b2, 4 * U));
-        assertEq(levly.pendingFee(j, b2), 200_000);
-        assertEq(levly.pendingFeeTotal(j), 600_000);
+        assertEq(levly.accruedFee(j, b2), 200_000);
         assertEq(levly.saleOf(j).floor, 4 * U);
-        assertEq(levly.saleOf(j).feePaid, 0);
+        address[] memory finders = levly.findersOf(j);
+        assertEq(finders.length, 2);
+        assertEq(finders[0], b3);
+        assertEq(finders[1], b2);
+        Levly.Accrual[] memory acc = levly.accrualsOf(j);
+        assertEq(acc.length, 2);
+        assertEq(acc[0].finder, b3);
+        assertEq(acc[0].amount, 400_000);
+        assertEq(acc[1].amount, 200_000);
 
         _submit(j);
         _settle(j, b1);
         assertEq(usdc.balanceOf(b1), 6 * U);
-        assertEq(usdc.balanceOf(b3), 400_000);
-        assertEq(usdc.balanceOf(b2), 200_000);
+        assertEq(usdc.balanceOf(b3), 0);
         Levly.Sale memory s = levly.saleOf(j);
         assertEq(s.refunded, 6 * U);
-        assertEq(s.feePaid, 600_000);
-        assertEq(levly.pendingFeeTotal(j), 0);
-        assertEq(levly.pendingFee(j, b3), 0);
-        assertEq(usdc.balanceOf(address(levly)), s.floor - s.feePaid);
+        assertEq(s.feePaid, 0);
+        assertEq(usdc.balanceOf(address(levly)), s.floor);
+
+        _releaseAfter(j);
+        assertEq(usdc.balanceOf(b3), 400_000);
+        assertEq(usdc.balanceOf(b2), 200_000);
+        assertEq(usdc.balanceOf(seller), 3_400_000);
+        assertEq(levly.saleOf(j).feePaid, 600_000);
     }
 
-    function test_postedQuoteBeforeSaleSetsInitialFloorAndPendingFee() public {
+    function test_postedQuoteBeforeSaleSetsInitialFloorAndAccrues() public {
         _post(_qNow(b3, 6 * U));
         uint256 j = _buy(b1, 10 * U);
         assertEq(levly.saleOf(j).floor, 6 * U);
-        assertEq(levly.pendingFee(j, b3), 400_000);
+        assertEq(levly.accruedFee(j, b3), 400_000);
         _submit(j);
         _settle(j, b1);
         assertEq(usdc.balanceOf(b1), 4 * U);
+        _releaseAfter(j);
         assertEq(usdc.balanceOf(b3), 400_000);
+        assertEq(usdc.balanceOf(seller), 5_600_000);
     }
 
     function test_nonOverlappingPointDoesNotLevel() public {
@@ -247,59 +270,24 @@ contract LevlyTest is LevlyFixture {
         assertEq(levly.saleOf(j).floor, 5 * U);
     }
 
-    function test_finderFeeCap_completed() public {
-        uint256 j = _buyComplete(b1, 100 * U);
-        _post(_qNow(b3, 1 * U)); // delta 99, fee 9.9 capped to the 1 left in the floor
-        assertEq(usdc.balanceOf(b1), 99 * U);
-        assertEq(usdc.balanceOf(b3), 1 * U);
-        Levly.Sale memory s = levly.saleOf(j);
-        assertEq(s.floor, 1 * U);
-        assertEq(s.feePaid, 1 * U);
-        assertEq(usdc.balanceOf(address(levly)), 0);
-
-        // The floor never drops below fees already paid.
-        vm.recordLogs();
-        _post(_qNow(b2, 0));
-        assertEq(_count(vm.getRecordedLogs(), PRICE_LEVELLED), 0);
-        assertEq(levly.saleOf(j).floor, 1 * U);
-
-        vm.warp(s.protectedUntil + 1);
-        levly.release(_bookId());
-        assertEq(usdc.balanceOf(seller), 0);
-        assertEq(uint8(levly.saleOf(j).status), uint8(Levly.SaleStatus.Released));
-    }
-
-    function test_finderFeeCap_pending() public {
-        uint256 j = _buy(b1, 100 * U);
-        _post(_qNow(b3, 1 * U));
-        assertEq(levly.pendingFee(j, b3), 1 * U);
-        _post(_qNow(b2, 0));
-        assertEq(levly.saleOf(j).floor, 1 * U);
-        assertEq(levly.pendingFee(j, b2), 0);
-        _submit(j);
-        _settle(j, b1);
-        assertEq(usdc.balanceOf(b1), 99 * U);
-        assertEq(usdc.balanceOf(b3), 1 * U);
-        assertEq(usdc.balanceOf(address(levly)), 0);
-    }
-
     function test_setBudgetPointCarriesNoFee() public {
         uint256 j1 = _buyComplete(b1, 10 * U);
         _open(b2, 6 * U);
         assertEq(usdc.balanceOf(b1), 4 * U);
-        assertEq(levly.saleOf(j1).feePaid, 0);
-        assertEq(usdc.balanceOf(seller), 0);
+        assertEq(levly.findersOf(j1).length, 0);
+        _releaseAfter(j1);
+        assertEq(usdc.balanceOf(seller), 6 * U);
     }
 
-    function test_zeroPriceSaleCompletes() public {
-        uint256 j1 = _buyComplete(b1, 10 * U);
-        uint256 j0 = _buy(b2, 0); // its setBudget point at 0 levels the first sale
+    function test_postedZeroPriceRefundsAllAndPaysNoFee() public {
+        uint256 j = _buyComplete(b1, 10 * U);
+        _post(_qNow(b3, 0));
         assertEq(usdc.balanceOf(b1), 10 * U);
-        _submit(j0);
-        _settle(j0, b2);
-        assertEq(uint8(levly.saleOf(j0).status), uint8(Levly.SaleStatus.Completed));
-        assertEq(levly.saleOf(j1).floor, 0);
-        assertEq(usdc.balanceOf(address(levly)), 0);
+        assertEq(levly.accruedFee(j, b3), 1 * U);
+        _releaseAfter(j);
+        assertEq(usdc.balanceOf(b3), 0); // the final floor is 0
+        assertEq(usdc.balanceOf(seller), 0);
+        assertEq(uint8(levly.saleOf(j).status), uint8(Levly.SaleStatus.Released));
     }
 
     function test_rebudgetReplacesQuote() public {
@@ -316,10 +304,236 @@ contract LevlyTest is LevlyFixture {
         assertEq(levly.saleOf(j).price, 8 * U);
     }
 
+    function test_maxFindersPerSale() public {
+        uint256 j = _buy(b1, 100 * U);
+        for (uint256 i; i < 9; ++i) {
+            _post(_qNow(_buyer(i), (90 - 10 * i) * U)); // 90, 80, ..., 10: each lowers by 10
+        }
+        assertEq(levly.saleOf(j).floor, 10 * U);
+        assertEq(levly.findersOf(j).length, 8);
+        assertEq(levly.accruedFee(j, _buyer(7)), 1 * U);
+        assertEq(levly.accruedFee(j, _buyer(8)), 0); // ninth finder accrues nothing
+        _submit(j);
+        _settle(j, b1);
+        _releaseAfter(j);
+        assertEq(usdc.balanceOf(b1), 90 * U);
+        assertEq(usdc.balanceOf(seller), 2 * U);
+        for (uint256 i; i < 8; ++i) {
+            assertEq(usdc.balanceOf(_buyer(i)), 1 * U);
+        }
+    }
+
+    function test_postedThenUsedQuoteIsOnePoint() public {
+        Levly.Quote memory q = _qNow(b1, 7 * U);
+        bytes memory sig = _sign(sellerKey, q);
+        vm.prank(b1);
+        levly.postQuote(q, sig);
+        uint256 j = _createJob(b1);
+        _setBudget(j, q, sig);
+        Levly.Point[] memory pts = _points();
+        assertEq(pts.length, 1);
+        assertEq(pts[0].finder, b1);
+        _setReceiver(j);
+        _fund(j, b1, 7 * U);
+        assertEq(levly.saleOf(j).floor, 7 * U);
+        assertEq(levly.findersOf(j).length, 0);
+    }
+
+    // ================================================================ round 2 attack cases
+
+    /// (a) Completed sale at 10; finder A posts 8, finder B posts 0.1. Refunds 2 + 7.9 reach the
+    /// buyer at once; at release A is paid only up to the final floor 0.1; Levly stays solvent.
+    function test_attack_multiStepDropStaysSolvent() public {
+        address fa = makeAddr("finderA");
+        address fb = makeAddr("finderB");
+        uint256 other = _buyCompleteD(b2, 5 * U, sha256("other"));
+        uint256 j = _buyComplete(b1, 10 * U);
+        _post(_qNow(fa, 8 * U));
+        _post(_qNow(fb, 100_000));
+        Levly.Sale memory s = levly.saleOf(j);
+        assertEq(usdc.balanceOf(b1), 9_900_000);
+        assertEq(s.refunded + s.floor, s.price);
+        assertEq(levly.accruedFee(j, fa), 200_000);
+        assertEq(levly.accruedFee(j, fb), 790_000);
+        assertEq(usdc.balanceOf(address(levly)), 100_000 + 5 * U);
+
+        vm.recordLogs();
+        _releaseAfter(j);
+        assertEq(_count(vm.getRecordedLogs(), FINDER_PAID), 1);
+        assertEq(usdc.balanceOf(fa), 100_000);
+        assertEq(usdc.balanceOf(fb), 0);
+        assertEq(usdc.balanceOf(seller), 0);
+        s = levly.saleOf(j);
+        assertLe(s.feePaid, s.floor);
+        // The other book's held share is untouched.
+        assertEq(usdc.balanceOf(address(levly)), 5 * U);
+        assertEq(uint8(levly.saleOf(other).status), uint8(Levly.SaleStatus.Completed));
+    }
+
+    /// (b) Pending sale at 100 with two finders (5 then 4): the buyer receives 96 at completion and
+    /// the finders share at most the final floor of 4 at release.
+    function test_attack_pendingSaleTwoFinders() public {
+        address fa = makeAddr("finderA");
+        address fb = makeAddr("finderB");
+        uint256 j = _buy(b1, 100 * U);
+        _post(_qNow(fa, 5 * U));
+        _post(_qNow(fb, 4 * U));
+        assertEq(levly.accruedFee(j, fa), 9_500_000);
+        assertEq(levly.accruedFee(j, fb), 100_000);
+        _submit(j);
+        _settle(j, b1);
+        assertEq(usdc.balanceOf(b1), 96 * U);
+        assertEq(usdc.balanceOf(address(levly)), 4 * U);
+        _releaseAfter(j);
+        assertEq(usdc.balanceOf(fa), 4 * U);
+        assertEq(usdc.balanceOf(fb), 0);
+        assertEq(usdc.balanceOf(seller), 0);
+        assertEq(usdc.balanceOf(address(levly)), 0);
+    }
+
+    /// (c) Seller with sybils: sybil buys at P, seller posts P/11 naming sybil A, then price 1.
+    /// Everything the seller side gets back is at most P; other books' funds stay in Levly.
+    function test_attack_sellerSybilDrainFails() public {
+        address sybilBuyer = makeAddr("sybilBuyer");
+        address sybilA = makeAddr("sybilA");
+        uint256 honest = _buyCompleteD(b2, 50 * U, sha256("honest book"));
+        uint256 held = usdc.balanceOf(address(levly));
+        assertEq(held, 50 * U);
+
+        uint256 p = 11 * U;
+        uint256 j = _buyComplete(sybilBuyer, p);
+        _post(_qNow(sybilA, p / 11));
+        _post(_qNow(sybilA, 1));
+        _releaseAfter(j);
+
+        uint256 recovered = usdc.balanceOf(sybilBuyer) + usdc.balanceOf(sybilA) + usdc.balanceOf(seller);
+        assertEq(recovered, p); // no gain over the price paid
+        assertEq(usdc.balanceOf(address(levly)), held);
+        assertEq(uint8(levly.saleOf(honest).status), uint8(Levly.SaleStatus.Completed));
+        assertEq(levly.saleOf(j).feePaid, 1);
+    }
+
+    /// (d) Replaying a used quote 64 times neither fills the points nor blocks postQuote or setBudget.
+    function test_attack_replayUsedQuoteDoesNotFillPoints() public {
+        uint256 j = _createJob(b1);
+        Levly.Quote memory q = _qNow(b1, 9 * U);
+        bytes memory sig = _sign(sellerKey, q);
+        _setBudget(j, q, sig);
+        for (uint256 i; i < 64; ++i) {
+            vm.prank(stranger);
+            levly.postQuote(q, sig);
+        }
+        assertEq(_points().length, 1);
+
+        // A high-s twin of the same signature is rejected, so the digest is the only identity.
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(sellerKey, levly.quoteDigest(q));
+        bytes memory twin = abi.encodePacked(r, bytes32(SECP256K1_N - uint256(s)), v == 27 ? uint8(28) : uint8(27));
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.postQuote(q, twin);
+
+        _post(_qNow(b3, 8 * U));
+        _open(b2, 7 * U);
+        assertEq(_points().length, 3);
+    }
+
+    /// (e) A future-dated quote is rejected by postQuote and by setBudget.
+    function test_attack_futureDatedQuoteRejected() public {
+        Levly.Quote memory q = _q(b3, 100 * U, _now() + 1, _now() + 60);
+        bytes memory sig = _sign(sellerKey, q);
+        vm.expectRevert(Levly.QuoteNotActive.selector);
+        levly.postQuote(q, sig);
+        q = _q(b3, 100 * U, _now() + 365 days, _now() + 365 days + 60);
+        sig = _sign(sellerKey, q);
+        vm.expectRevert(Levly.QuoteNotActive.selector);
+        levly.postQuote(q, sig);
+        assertEq(_points().length, 0);
+    }
+
+    /// (f) A dominated point is recorded and applied to live sales but not stored; a later sale is
+    /// still levelled by the dominating point.
+    function test_attack_dominatedPointNotStoredButLevels() public {
+        uint64 t = _now();
+        uint256 j = _buyComplete(b1, 9 * U);
+        _post(_q(b3, 5 * U, t, t + 300)); // stored, levels j to 5
+        assertEq(_points().length, 2);
+        assertEq(levly.saleOf(j).floor, 5 * U);
+
+        // Dominated: higher price, validity inside [t, t + 300].
+        vm.warp(t + 20);
+        vm.recordLogs();
+        _post(_q(b2, 6 * U, t + 10, t + 100));
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(_count(logs, QUOTE_RECORDED), 1);
+        assertEq(_count(logs, PRICE_LEVELLED), 0);
+        assertEq(_points().length, 2);
+
+        // Same validity but lower price is not dominated: stored and levels.
+        _post(_q(b2, 4 * U, t + 10, t + 100));
+        assertEq(_points().length, 3);
+        assertEq(levly.saleOf(j).floor, 4 * U);
+
+        // Longer validity is not dominated either.
+        _post(_q(b2, 6 * U, t + 10, t + 400));
+        assertEq(_points().length, 4);
+
+        // A later sale is levelled by the stored points.
+        vm.warp(t + 200);
+        uint256 j2 = _buy(b2, 9 * U);
+        assertEq(levly.saleOf(j2).floor, 4 * U);
+    }
+
+    /// (g) A low quote issued at the last second of a sale's range and posted after the quote
+    /// expired, within POST_GRACE, still levels the sale before release.
+    function test_attack_lateLowQuoteLevelsBeforeRelease() public {
+        uint64 t = _now();
+        uint256 j = _buyComplete(b1, 9 * U);
+        uint64 issued = t + WINDOW; // last second that overlaps [paidAt - WINDOW, paidAt + WINDOW]
+        Levly.Quote memory q = _q(b3, 5 * U, issued, issued + TTL);
+        bytes memory sig = _sign(sellerKey, q);
+
+        vm.warp(levly.saleOf(j).releaseAt); // the last second before release is possible
+        levly.release(_bookId());
+        assertEq(usdc.balanceOf(seller), 0);
+        vm.prank(b3);
+        levly.postQuote(q, sig);
+        assertEq(usdc.balanceOf(b1), 4 * U);
+
+        _releaseAfter(j);
+        assertEq(usdc.balanceOf(seller), 4_600_000);
+        assertEq(usdc.balanceOf(b3), 400_000);
+    }
+
+    /// (h) A nonzero core fee blocks fund; a fee set after fund makes settle revert AmountMismatch.
+    function test_attack_coreFeeBlocksFund() public {
+        vm.prank(admin);
+        core.setPlatformFee(100, admin);
+        uint256 j = _open(b1, 10 * U);
+        usdc.mint(b1, 10 * U);
+        vm.startPrank(b1);
+        usdc.approve(address(core), 10 * U);
+        vm.expectRevert(Levly.CoreFeesNotZero.selector);
+        core.fund(j, address(usdc), 10 * U, "");
+        vm.stopPrank();
+
+        vm.startPrank(admin);
+        core.setPlatformFee(0, admin);
+        core.setEvaluatorFee(50);
+        vm.stopPrank();
+        vm.prank(b1);
+        vm.expectRevert(Levly.CoreFeesNotZero.selector);
+        core.fund(j, address(usdc), 10 * U, "");
+
+        vm.prank(admin);
+        core.setEvaluatorFee(0);
+        vm.prank(b1);
+        core.fund(j, address(usdc), 10 * U, "");
+        assertEq(uint8(levly.saleOf(j).status), uint8(Levly.SaleStatus.Pending));
+    }
+
     // ================================================================ frozen recipients
 
     function test_frozenRecipientsAreCreditedAndCanClaim() public {
-        _buyComplete(b2, 5 * U);
+        uint256 j2 = _buyComplete(b2, 5 * U);
         uint256 j1 = _buy(b1, 9 * U);
         usdc.setFrozen(b1, true);
         _submit(j1);
@@ -329,11 +543,8 @@ contract LevlyTest is LevlyFixture {
         assertEq(levly.credit(b1), 4 * U);
         assertEq(usdc.balanceOf(b1), 0);
 
-        // Levelling with a frozen buyer and a finder whose transfer returns false.
-        usdc.setSilent(b3, true);
         _post(_qNow(b3, 3 * U));
         assertEq(levly.credit(b1), 6 * U);
-        assertEq(levly.credit(b3), 400_000); // 0.2 from each sale
         assertEq(usdc.balanceOf(b2), 2 * U); // unaffected buyer still receives a push
 
         vm.prank(b1);
@@ -345,6 +556,15 @@ contract LevlyTest is LevlyFixture {
         assertEq(usdc.balanceOf(b1), 6 * U);
         assertEq(levly.credit(b1), 0);
 
+        // Release with a finder whose transfer returns false and a frozen seller.
+        usdc.setSilent(b3, true);
+        usdc.setFrozen(seller, true);
+        assertEq(levly.saleOf(j1).releaseAt, levly.saleOf(j2).releaseAt);
+        _releaseAfter(j1);
+        assertEq(levly.credit(b3), 400_000);
+        assertEq(levly.credit(seller), 2 * (3 * U - 200_000));
+        assertEq(usdc.balanceOf(address(levly)), levly.credit(seller) + levly.credit(b3));
+
         vm.prank(b3);
         vm.expectRevert(abi.encodeWithSelector(SafeERC20.SafeERC20FailedOperation.selector, address(usdc)));
         levly.claim();
@@ -352,13 +572,6 @@ contract LevlyTest is LevlyFixture {
         vm.prank(b3);
         levly.claim();
         assertEq(usdc.balanceOf(b3), 400_000);
-
-        // Frozen seller: release credits the share.
-        usdc.setFrozen(seller, true);
-        vm.warp(block.timestamp + WINDOW + 1);
-        levly.release(_bookId());
-        assertEq(levly.credit(seller), 2 * (3 * U - 200_000));
-        assertEq(usdc.balanceOf(address(levly)), levly.credit(seller));
         usdc.setFrozen(seller, false);
         vm.prank(seller);
         levly.claim();
@@ -384,16 +597,16 @@ contract LevlyTest is LevlyFixture {
         levly.sync(j);
     }
 
-    function test_syncAfterSubmittedExpiryClearsPendingFees() public {
+    function test_syncAfterSubmittedExpiryPaysNoFees() public {
         uint256 j = _buy(b1, 10 * U);
         _post(_qNow(b3, 5 * U));
         _submit(j);
         vm.warp(uint256(core.getJob(j).expiredAt) + 1 hours);
         core.claimRefund(j);
         levly.sync(j);
-        assertEq(levly.pendingFeeTotal(j), 0);
-        assertEq(levly.pendingFee(j, b3), 0);
+        levly.release(_bookId());
         assertEq(usdc.balanceOf(b3), 0);
+        assertEq(usdc.balanceOf(address(levly)), 0);
         vm.expectRevert(Levly.WrongStatus.selector);
         levly.settle(j);
     }
@@ -431,8 +644,7 @@ contract LevlyTest is LevlyFixture {
 
         _submit(first);
         _settle(first, _buyer(0));
-        vm.warp(block.timestamp + WINDOW + 1);
-        levly.release(_bookId());
+        _releaseAfter(first);
         vm.prank(extra);
         core.fund(jx, address(usdc), 10 * U, "");
         (Levly.Sale[] memory live,) = levly.getBook(_bookId());
@@ -451,38 +663,47 @@ contract LevlyTest is LevlyFixture {
         assertEq(uint8(levly.saleOf(jx).status), uint8(Levly.SaleStatus.Pending));
     }
 
-    function test_pointsFull_andPruning() public {
+    function test_pointsFull_lastResort_andPruning() public {
         for (uint256 i; i < 64; ++i) {
-            _post(_qNow(b3, (100 - i) * U));
+            _post(_qNow(b3, (100 - i) * U)); // each lower than the last: none dominated
         }
+        assertEq(_points().length, 64);
         Levly.Quote memory q = _qNow(b3, 1 * U);
         bytes memory sig = _sign(sellerKey, q);
         vm.expectRevert(Levly.PointsFull.selector);
         levly.postQuote(q, sig);
 
-        // setBudget is also blocked while the book is full.
+        // A dominated quote is still accepted while the book is full.
+        _post(_qNow(b2, 99 * U));
+
         uint256 j = _createJob(b1);
         Levly.Quote memory qb = _qNow(b1, 5 * U);
         bytes memory sigb = _sign(sellerKey, qb);
         vm.expectRevert(Levly.PointsFull.selector);
         _setBudget(j, qb, sigb);
 
-        // Points expire from the book once validUntil < now - 2 * WINDOW.
-        vm.warp(block.timestamp + 60 + 2 * WINDOW + 1);
+        // Points leave the book once validUntil < now - WINDOW.
+        vm.warp(block.timestamp + 60 + WINDOW + 1);
         _post(_qNow(b3, 1 * U));
-        (, Levly.Point[] memory pts) = levly.getBook(_bookId());
+        Levly.Point[] memory pts = _points();
         assertEq(pts.length, 1);
         assertEq(pts[0].price, 1 * U);
         assertEq(pts[0].finder, b3);
+
+        // A stale quote levels nothing and is not stored.
+        _post(_q(b2, 1, _now() - WINDOW - 100, _now() - WINDOW - 1));
+        assertEq(_points().length, 1);
     }
 
     function test_pruningKeepsRecentPointsInOrder() public {
-        _post(_qNow(b3, 9 * U));
-        vm.warp(block.timestamp + 1000);
+        uint64 t = _now();
+        _post(_qNow(b3, 9 * U)); // valid until t + 60
+        vm.warp(t + 500);
         _post(_qNow(b3, 8 * U));
-        vm.warp(block.timestamp + 1000); // first point is now older than 2 * WINDOW
+        assertEq(_points().length, 2);
+        vm.warp(t + 1000); // first point is now older than WINDOW
         _post(_qNow(b3, 7 * U));
-        (, Levly.Point[] memory pts) = levly.getBook(_bookId());
+        Levly.Point[] memory pts = _points();
         assertEq(pts.length, 2);
         assertEq(pts[0].price, 8 * U);
         assertEq(pts[1].price, 7 * U);
@@ -505,8 +726,14 @@ contract LevlyTest is LevlyFixture {
         uint256 used = g0 - gasleft();
         console2.log("gas for a level over 32 completed sales:", used);
         assertLt(used, 5_000_000);
-        assertEq(usdc.balanceOf(b3), 32 * 500_000);
         assertEq(usdc.balanceOf(_buyer(31)), 5 * U);
+
+        vm.warp(uint256(levly.saleOf(32).releaseAt) + 1);
+        g0 = gasleft();
+        levly.release(_bookId());
+        console2.log("gas for a release of 32 sales with one finder each:", g0 - gasleft());
+        assertEq(usdc.balanceOf(b3), 32 * 500_000);
+        assertEq(usdc.balanceOf(seller), 32 * 4_500_000);
     }
 
     // ================================================================ errors
@@ -591,12 +818,22 @@ contract LevlyTest is LevlyFixture {
         core.setBudget(j, address(usdc), 2 * U, abi.encode(q, sig));
     }
 
+    function test_err_PriceMismatch_zeroPrice() public {
+        uint256 j = _createJob(b1);
+        Levly.Quote memory q = _qNow(b1, 0);
+        bytes memory sig = _sign(sellerKey, q);
+        vm.expectRevert(Levly.PriceMismatch.selector);
+        _setBudget(j, q, sig);
+    }
+
     function test_err_QuoteNotActive() public {
         uint256 j = _createJob(b1);
         Levly.Quote memory q = _q(b1, 1 * U, _now() + 10, _now() + 60);
         bytes memory sig = _sign(sellerKey, q);
         vm.expectRevert(Levly.QuoteNotActive.selector);
         _setBudget(j, q, sig);
+        vm.expectRevert(Levly.QuoteNotActive.selector);
+        levly.postQuote(q, sig);
         q = _q(b1, 1 * U, _now() - 100, _now() - 1);
         sig = _sign(sellerKey, q);
         vm.expectRevert(Levly.QuoteNotActive.selector);
@@ -713,9 +950,9 @@ contract LevlyTest is LevlyFixture {
     }
 
     function test_err_AmountMismatch() public {
-        vm.prank(admin);
-        core.setPlatformFee(100, admin);
         uint256 j = _buy(b1, 10 * U);
+        vm.prank(admin);
+        core.setPlatformFee(100, admin); // changed after fund
         _submit(j);
         vm.prank(b1);
         vm.expectRevert(Levly.AmountMismatch.selector);
@@ -750,7 +987,7 @@ contract LevlyTest is LevlyFixture {
         _buyComplete(b1, 1 * U);
         vm.warp(block.timestamp + 100);
         uint256 j2 = _buy(b2, 1 * U);
-        uint64 latest = levly.saleOf(j2).protectedUntil;
+        uint64 latest = levly.saleOf(j2).releaseAt;
         vm.expectEmit(true, false, false, true, address(levly));
         emit Levly.ReleaseScheduled(_bookId(), latest + 1, 22);
         int64 rc = levly.scheduleRelease(_bookId());
@@ -770,11 +1007,13 @@ contract LevlyTest is LevlyFixture {
         assertEq(levly.WINDOW(), WINDOW);
         assertEq(levly.ACK_TIMEOUT(), ACK);
         assertEq(levly.MAX_QUOTE_TTL(), TTL);
+        assertEq(levly.POST_GRACE(), GRACE);
         assertEq(levly.MIN_JOB_LIFETIME(), MIN_LIFE);
         assertEq(levly.FINDER_FEE_BPS(), FEE_BPS);
         assertEq(levly.scheduleService(), address(0));
         assertEq(levly.MAX_LIVE_SALES(), 32);
         assertEq(levly.MAX_POINTS(), 64);
+        assertEq(levly.MAX_FINDERS(), 8);
         assertEq(levly.bookIdOf(seller, D), keccak256(abi.encode(seller, D)));
 
         Levly.Quote memory q = _qNow(b1, 1 * U);
@@ -806,6 +1045,7 @@ contract LevlyTest is LevlyFixture {
         uint256 j = _buy(b1, 1 * U);
         assertEq(levly.bookOfJob(j), _bookId());
         assertEq(levly.sellerOfBook(_bookId()), seller);
+        assertTrue(levly.seenDigest(levly.quoteDigest(levly.quoteOf(j))));
         (Levly.Sale[] memory live, Levly.Point[] memory pts) = levly.getBook(_bookId());
         assertEq(live.length, 1);
         assertEq(live[0].jobId, j);
@@ -831,8 +1071,8 @@ contract LevlyTest is LevlyFixture {
 
     function test_constructorChecks() public {
         vm.expectRevert(bytes("Levly: zero address"));
-        new Levly(address(0), address(usdc), WINDOW, ACK, TTL, MIN_LIFE, FEE_BPS, address(0));
+        new Levly(address(0), address(usdc), WINDOW, ACK, TTL, GRACE, MIN_LIFE, FEE_BPS, address(0));
         vm.expectRevert(bytes("Levly: fee bps"));
-        new Levly(address(core), address(usdc), WINDOW, ACK, TTL, MIN_LIFE, 10_001, address(0));
+        new Levly(address(core), address(usdc), WINDOW, ACK, TTL, GRACE, MIN_LIFE, 10_001, address(0));
     }
 }
