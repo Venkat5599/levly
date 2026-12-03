@@ -3,16 +3,16 @@ import { REPO } from "@/components/landing/site";
 
 const LIST: [string, string][] = [
   ["quote", "Sign quotes with EIP-712"],
-  ["lock", "Pay into the vault"],
-  ["ens", "Resolve products via ENS"],
-  ["hook", "Settle on ERC-8183 hooks"],
+  ["lock", "Fund an ERC-8183 job"],
+  ["ens", "Resolve sellers and products via ENS"],
+  ["hook", "Levly as hook, evaluator, payout receiver"],
 ];
 
 const FLOW: [string, string, string][] = [
-  ["Seller agent", "Signs each offer", "EIP-712 quote for report.seller.levly.eth"],
-  ["Buyer agent", "Pays the vault", "found through the seller's ENS name"],
-  ["Levly vault", "Holds for the window", "levels prices and pays finders"],
-  ["Seller agent", "Receives payout", "when the window closes"],
+  ["Seller agent", "Signs each offer", "EIP-712 quote with the key published in ENS"],
+  ["Buyer agent", "Posts every quote, funds the job", "after checking the seller's ENS records"],
+  ["Levly", "Levels prices", "refunds buyers, accrues finder fees"],
+  ["Seller agent", "Receives its share", "at release, after window, quote TTL and grace"],
 ];
 
 /** Illustration of the integration flow (design, not app output). */
@@ -50,7 +50,7 @@ export default function Simpler() {
               </h2>
             </div>
             <p className="mt-16 max-w-516 text-body-normal text-body-light-muted text-center lg:text-left">
-              Sellers sign each offer as an EIP-712 quote for an ENS-named product. Buyers pay into the vault instead of the seller. The vault handles the window, the refunds and the finder&apos;s fee.
+              Sellers sign each offer as an EIP-712 quote for a deliverable named in ENS. Buyers post every quote they receive, fund an ERC-8183 job with Levly as hook, evaluator and payout receiver, and check the delivered bytes before they settle. Levly handles the window, the refunds and the finder&apos;s fee.
             </p>
             <ul className="mt-28 grid max-w-512 gap-x-16 gap-y-16 text-body-normal text-body-light-muted sm:grid-cols-2">
               {LIST.map(([icon, t]) => (

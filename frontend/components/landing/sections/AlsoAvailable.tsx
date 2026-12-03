@@ -9,7 +9,7 @@ export default function AlsoAvailable() {
           <div className="text-center lg:text-left text-balance">
             {"In one line: "}
             <span className="ml-4 font-600 mr-4 lg:mr-0">a lower signed quote</span>
-            {" for the same product refunds every earlier buyer, in the same transaction"}
+            {" for the same deliverable refunds every buyer within 15 minutes of it, in the transaction that records it"}
             <ChevronRight className="inline-block align-bottom lg:hidden" />
           </div>
         </div>

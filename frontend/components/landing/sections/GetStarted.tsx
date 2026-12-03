@@ -20,15 +20,20 @@ export default function GetStarted() {
             {"level"}
           </h2>
           <p className="max-w-600 text-body-dark-loud text-body-large mb-32 md-max:text-center">
-            A seller can infer a buyer agent&apos;s willingness to pay from the dialogue alone, and prompts cannot stop it. Levly settles the sale instead: the lowest signed quote inside the window becomes the price every buyer pays, with the gap refunded in one transaction.
+            A seller can infer a buyer agent&apos;s willingness to pay from the dialogue alone, and prompts cannot stop it. Levly settles the sale instead: the lowest price the seller signs for a deliverable within 15 minutes of a sale becomes that sale&apos;s price, and the gap is refunded automatically.
           </p>
           <div className="flex gap-8 sm:gap-16 md-max:justify-center">
-            <a href="#how-it-works" className="sm-max:flex-1">
-              <button aria-label="How it works" className="rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-primary px-10 py-12 sm-max:flex-1 sm:py-7 pl-14">
+            <a href="/console" className="sm-max:flex-1">
+              <button aria-label="Open the console" className="rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-primary px-10 py-12 sm-max:flex-1 sm:py-7 pl-14">
                 <span className="flex items-center gap-4 justify-center text-label-normal text-body-dark-label">
-                  How it works
+                  Open the console
                   <ButtonArrow />
                 </span>
+              </button>
+            </a>
+            <a href="#how-it-works">
+              <button aria-label="How it works" className="rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-dark px-16 py-12 sm-max:flex-1 sm:py-7 pl-14">
+                <span className="flex items-center gap-4 justify-center text-label-normal text-body-dark-label">How it works</span>
               </button>
             </a>
             <a href={REPO} target="_blank" rel="noopener">
