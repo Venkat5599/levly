@@ -1,0 +1,174 @@
+/* Levly additions on top of landing.css: palette tokens, button overrides and the
+   HTML/SVG illustrations that replace the removed raster screenshots. */
+:root {
+  --lv-accent: #10b981;        /* fills, marks, glows */
+  --lv-accent-2: #0e9f6e;      /* gradient partner */
+  --lv-accent-text: #047857;   /* text on light (5.48:1 on #fff), button fill under white text */
+  --lv-accent-on-dark: #34d399;/* text on the deep green (9.89:1 on #04130d) */
+  --lv-deep: #04130d;
+  --lv-deep-2: #063d2b;
+}
+
+.contents { display: contents; }
+.lv-accent-text { color: var(--lv-accent-text); }
+.lv-prop-icon { color: #656565; }
+
+/* primary button: emerald, white label kept above 4.5:1 */
+.button-primary { background: var(--lv-accent-text); }
+.button-primary:before { opacity: .06; }
+.button-primary:hover:before { opacity: .14; }
+.wall-testimonials-dock-item-tooltip { outline-color: #0b3b2a; }
+
+/* ---------- hero: worked example ---------- */
+.lv-hero-ex { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; color: #fff; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, #0b5a3f 0%, #063d2b 45%, #04130d 100%); font-family: inherit; }
+.lv-hero-ex-bg { position: absolute; inset: 0; pointer-events: none; }
+.lv-wave { position: absolute; left: -20%; width: 140%; height: 70%; border-radius: 50%; filter: blur(2px); }
+.lv-wave-1 { top: 48%; background: linear-gradient(90deg, #0e9f6e, #34d399 60%, #a7f3d0); opacity: .55; transform: rotate(-6deg); }
+.lv-wave-2 { top: 62%; background: linear-gradient(90deg, #065f46, #10b981 55%, #6ee7b7); opacity: .6; transform: rotate(4deg); }
+.lv-wave-3 { top: 78%; background: linear-gradient(90deg, #d1fae5, #6ee7b7 50%, #10b981); opacity: .5; transform: rotate(-3deg); }
+.lv-hero-ex-top { position: relative; display: flex; align-items: center; gap: 10px; font-size: 13px; color: rgba(255,255,255,.72); }
+.lv-hero-ex-title { letter-spacing: .02em; }
+.lv-tag { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font: 500 11px/18px "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase;
+  color: #d1fae5; background: rgba(16,185,129,.18); box-shadow: inset 0 0 0 1px rgba(110,231,183,.35); }
+.lv-panel { position: relative; width: min(760px, 100%); border-radius: 16px; padding: 20px 22px 18px; text-align: left;
+  background: rgba(4, 19, 13, .82); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px rgba(255,255,255,.08), 0 24px 60px -20px rgba(0,0,0,.6);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.lv-panel-head { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.lv-mono { font-family: "Geist Mono", ui-monospace, monospace; font-size: 13px; color: rgba(255,255,255,.88); }
+.lv-panel-state { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(255,255,255,.64); }
+.lv-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.3); transition: background .4s, box-shadow .4s; }
+.lv-dot-on { background: var(--lv-accent); box-shadow: 0 0 0 4px rgba(16,185,129,.2); }
+.lv-window { height: 4px; margin: 14px 0 6px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+.lv-window-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--lv-accent-2), var(--lv-accent-on-dark)); transition: width 1.2s cubic-bezier(.6,0,.2,1); }
+.lv-hero-ex[data-act="1"] .lv-window-fill { width: 62%; }
+.lv-hero-ex[data-act="2"] .lv-window-fill { width: 100%; }
+.lv-table { display: flex; flex-direction: column; }
+.lv-row { display: grid; grid-template-columns: 1.2fr 1.2fr 1.1fr 1fr; align-items: center; gap: 10px; padding: 11px 8px; border-top: 1px solid rgba(255,255,255,.06); font-size: 13px; border-radius: 10px; transition: background .4s; }
+.lv-row-head { border-top: 0; padding-top: 6px; padding-bottom: 6px; font: 500 11px/16px "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.44); }
+.lv-row-hot { background: rgba(16,185,129,.08); }
+.lv-agent { display: inline-flex; align-items: center; gap: 8px; color: rgba(255,255,255,.88); }
+.lv-avatar { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; font-size: 11px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.lv-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; white-space: nowrap; transition: opacity .5s, transform .5s, filter .5s; }
+.lv-chip em { font-style: normal; font: 500 10px/14px "Geist Mono", ui-monospace, monospace; color: var(--lv-accent-on-dark); }
+.lv-chip-quote { background: rgba(255,255,255,.08); color: #fff; }
+.lv-chip-paid, .lv-chip-refund, .lv-chip-lowest { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+.lv-chip-paid { background: rgba(255,255,255,.06); color: rgba(255,255,255,.8); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.lv-chip-refund { background: rgba(16,185,129,.22); color: #d1fae5; box-shadow: inset 0 0 0 1px rgba(52,211,153,.45); font-weight: 600; }
+.lv-chip-lowest { background: rgba(255,255,255,.06); color: rgba(255,255,255,.7); }
+.lv-shown { opacity: 1 !important; transform: none !important; filter: none !important; }
+.lv-panel-foot { display: grid; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.06); }
+.lv-foot-item { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: rgba(255,255,255,.72); opacity: .25; transition: opacity .5s; }
+.lv-ok, .lv-no { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; font-size: 11px; }
+.lv-ok { background: rgba(16,185,129,.25); color: #6ee7b7; }
+.lv-no { background: rgba(248,113,113,.18); color: #fca5a5; }
+@media (max-width: 640px) {
+  .lv-row { grid-template-columns: 1fr 1fr; }
+  .lv-row-head span:nth-child(n+3) { display: none; }
+  .lv-panel { padding: 16px 12px; }
+}
+
+/* ---------- mechanism wall ---------- */
+.lv-wall-view { width: 992px; max-width: calc(100% - 32px); height: 556px; border-radius: 24px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #fff 0%, rgba(255,255,255,.6) 78%, transparent 96%); mask-image: linear-gradient(to bottom, #fff 0%, rgba(255,255,255,.6) 78%, transparent 96%);
+  background: radial-gradient(90% 80% at 15% 0%, rgba(52,211,153,.35), transparent 60%), radial-gradient(80% 70% at 100% 30%, rgba(16,185,129,.28), transparent 60%), linear-gradient(180deg, #0b5a3f, #063d2b 55%, #04130d);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.lv-wall-card { padding: 48px 56px; color: #fff; }
+.lv-wall-cap { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.lv-wall-step { font: 500 13px/1 "Geist Mono", ui-monospace, monospace; color: var(--lv-accent-on-dark); }
+.lv-wall-title { font-size: 32px; line-height: 40px; letter-spacing: -.02em; margin-bottom: 10px; }
+.lv-wall-text { max-width: 640px; font-size: 16px; line-height: 26px; color: rgba(255,255,255,.72); margin-bottom: 36px; }
+.lv-flow { display: flex; align-items: stretch; gap: 0; }
+.lv-flow-arrow { flex: 0 0 44px; position: relative; }
+.lv-flow-arrow:before { content: ""; position: absolute; left: 8px; right: 10px; top: 50%; height: 1px; background: rgba(255,255,255,.35); }
+.lv-flow-arrow:after { content: ""; position: absolute; right: 8px; top: calc(50% - 4px); width: 8px; height: 8px; border-top: 1px solid rgba(255,255,255,.5); border-right: 1px solid rgba(255,255,255,.5); transform: rotate(45deg); }
+.lv-node { flex: 1; min-width: 0; padding: 18px 18px 16px; border-radius: 16px; background: rgba(4,19,13,.72); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px rgba(255,255,255,.08); }
+.lv-node-k { font: 500 11px/16px "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.5); margin-bottom: 8px; }
+.lv-node-v { font-size: 18px; line-height: 24px; overflow-wrap: anywhere; }
+.lv-node-n { margin-top: 6px; font-size: 13px; line-height: 18px; color: rgba(255,255,255,.6); }
+.lv-node-ok { box-shadow: inset 0 0 0 1px rgba(52,211,153,.5); background: rgba(6,61,43,.8); }
+.lv-node-ok .lv-node-v, .lv-node-accent .lv-node-v { color: #a7f3d0; }
+.lv-node-accent { box-shadow: inset 0 0 0 1px rgba(16,185,129,.4); }
+.lv-node-no { box-shadow: inset 0 0 0 1px rgba(248,113,113,.45); }
+.lv-node-no .lv-node-v { color: #fecaca; }
+.lv-dock-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 18px; color: #fff;
+  background: linear-gradient(180deg, #10b981, #047857); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.12), 0 6px 14px -6px rgba(0,0,0,.5); }
+@media (max-width: 767px) {
+  .lv-dock-icon { width: 40px; height: 40px; border-radius: 11px; }
+  .lv-dock-icon svg { width: 20px; height: 20px; }
+  .lv-wall-view { height: 520px; }
+  .lv-wall-card { padding: 28px 20px; }
+  .lv-wall-title { font-size: 24px; line-height: 30px; }
+  .lv-wall-text { font-size: 14px; line-height: 22px; margin-bottom: 20px; }
+  .lv-flow { flex-direction: column; gap: 10px; }
+  .lv-flow-arrow { display: none; }
+  .lv-node { padding: 12px 14px; }
+  .lv-node-v { font-size: 15px; }
+}
+
+/* ---------- protocol card illustrations ---------- */
+.lv-art { display: flex; align-items: center; justify-content: center; padding: 32px 24px 8px; }
+.lv-art-tall { height: 400px; }
+.lv-art-short { height: 220px; }
+.lv-mini { width: 100%; max-width: 340px; padding: 16px 18px; border-radius: 16px; background: #fff; text-align: left;
+  box-shadow: 0 12px 12px -3px #0000000a, 0 6px 6px -3px #00000005, 0 3px 3px -1.5px #00000005, 0 1px 1px -.5px #00000008, 0 0 0 1px #0000000a; }
+.lv-mini-wide { max-width: 360px; }
+.lv-mini-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; font-weight: 600; color: #141414; }
+.lv-mini-head svg { color: var(--lv-accent-text); }
+.lv-mini-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #1616160f; font-size: 13px; }
+.lv-mini-k { color: #656565; }
+.lv-mini-v { color: #141414; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.lv-t-ok, .lv-t-accent { color: var(--lv-accent-text); }
+.lv-t-no { color: #b42318; }
+.lv-stack { position: relative; width: 100%; max-width: 340px; height: 230px; }
+.lv-stack .lv-mini { position: absolute; left: 0; right: 0; }
+.lv-stack-3 { top: 0; height: 60px; transform: scale(.88); opacity: .5; }
+.lv-stack-2 { top: 14px; height: 60px; transform: scale(.94); opacity: .75; }
+.lv-stack-1 { top: 30px; }
+.lv-timeline { position: relative; height: 64px; margin: 6px 0 8px; }
+.lv-timeline-track { position: absolute; left: 0; right: 0; top: 36px; height: 6px; border-radius: 6px; background: #1616160f; }
+.lv-timeline-open { position: absolute; left: 4%; width: 84%; top: 0; bottom: 0; border-radius: 6px; background: linear-gradient(90deg, #a7f3d0, var(--lv-accent)); }
+.lv-pin { position: absolute; top: 4px; transform: translateX(-50%); min-width: 28px; padding: 3px 6px; border-radius: 8px; text-align: center; font-size: 12px; font-weight: 600; color: #141414; background: #f5f5f5; box-shadow: 0 0 0 1px #0000000f; }
+.lv-pin-low { color: #fff; background: var(--lv-accent-text); }
+.lv-close { position: absolute; top: 50px; transform: translateX(-50%); font: 500 10px/14px "Geist Mono", ui-monospace, monospace; color: #656565; text-transform: uppercase; letter-spacing: .06em; }
+.lv-level { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #ecfdf5; color: #065f46; font-size: 13px; }
+.lv-level b { font-size: 16px; }
+.lv-col { display: flex; flex-direction: column; align-items: center; }
+.lv-pill-chip { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; background: #fff; font-size: 13px; color: #141414; text-align: center;
+  box-shadow: 0 6px 6px -3px #0000000a, 0 1px 1px -.5px #00000008, 0 0 0 1px #0000000d; }
+.lv-pill-chip svg { color: var(--lv-accent-text); flex-shrink: 0; }
+.lv-pill-accent { background: #ecfdf5; color: #065f46; box-shadow: 0 0 0 1px #a7f3d0; }
+.lv-vline { width: 1px; height: 22px; background: repeating-linear-gradient(to bottom, #a4a4a4 0 3px, transparent 3px 6px); }
+.lv-btn-fake { padding: 10px 18px; border-radius: 12px; background: #fff; font-size: 14px; font-weight: 500; color: #141414; box-shadow: 0 6px 6px -3px #0000000a, 0 0 0 1px #0000000f; }
+.lv-badge-no { margin-top: 14px; padding: 6px 12px; border-radius: 999px; background: #fef3f2; color: #b42318; font-size: 13px; box-shadow: 0 0 0 1px #fecdca; }
+
+/* ---------- integration card ---------- */
+.lv-int-wrap { position: absolute; left: 60px; top: 60px; width: 420px; }
+.lv-int { display: flex; flex-direction: column; gap: 10px; }
+.lv-int-step { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,.86); box-shadow: 0 0 0 1px #0000000a, 0 6px 12px -6px #0000001a; }
+.lv-int-num { flex-shrink: 0; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; font-size: 12px; font-weight: 600; color: #fff; background: var(--lv-accent-text); }
+.lv-int-who { font: 500 11px/16px "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #656565; }
+.lv-int-what { font-size: 15px; font-weight: 600; color: #141414; }
+.lv-int-note { font-size: 13px; color: #656565; }
+@media (min-width: 1040px) and (max-width: 1279px) { .lv-int-wrap { left: 40px; width: 380px; } }
+
+/* ---------- 404 ---------- */
+.lv-lost { min-height: 100vh; display: grid; place-items: center; text-align: center; padding: 24px; color: #fff; background: radial-gradient(120% 80% at 50% 0%, #063d2b, #04130d 70%); }
+.lv-lost h1 { font-size: 44px; line-height: 52px; letter-spacing: -.02em; margin: 20px 0 12px; }
+.lv-lost p { color: rgba(255,255,255,.72); margin-bottom: 28px; }
+
+.footer-status-pill{width:auto !important}
+
+/* mobile: let the hero example and the wall views size to their content */
+@media (max-width: 767px) {
+  .hero-app { aspect-ratio: auto !important; height: auto !important; }
+  .lv-hero-ex { position: relative; inset: auto; padding: 20px 10px 28px; }
+  .lv-row { grid-template-columns: 1.25fr 1fr 0.9fr; gap: 6px; padding: 9px 4px; font-size: 12px; }
+  .lv-row > span:nth-child(3) { display: none !important; }
+  .lv-row-head span:nth-child(4) { display: inline !important; }
+  .lv-chip { padding: 2px 7px; font-size: 11px; }
+  .lv-chip em { display: none; }
+  .lv-avatar { display: none; }
+  .lv-wall-view { height: 600px; }
+  .lv-node-n { display: none; }
+}
