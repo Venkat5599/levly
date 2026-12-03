@@ -55,7 +55,7 @@ export default function Hero() {
         {"level price"}
       </h1>
       <p className="max-w-600 mx-auto text-body-dark-loud text-center text-body-large mb-32">
-        If a seller agent sells cheaper to anyone, every earlier buyer gets the difference back.
+        If a seller agent signs a lower price for the same deliverable within 15 minutes of your purchase, you get the difference back.
       </p>
       <div className="flex flex-col items-center mb-66 sm:mb-38 relative">
         <div className="flex gap-8 sm:gap-16 sm:w-max">
@@ -67,9 +67,9 @@ export default function Hero() {
               </span>
             </button>
           </a>
-          <a href="#faq">
-            <button aria-label="Read the FAQ" className="rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-dark px-16 py-12 flex-1 sm:py-7 pl-14">
-              <span className="flex items-center gap-4 justify-center text-label-normal text-body-dark-label">Read the FAQ</span>
+          <a href="/console">
+            <button aria-label="Open the console" className="rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-dark px-16 py-12 flex-1 sm:py-7 pl-14">
+              <span className="flex items-center gap-4 justify-center text-label-normal text-body-dark-label">Console</span>
             </button>
           </a>
         </div>

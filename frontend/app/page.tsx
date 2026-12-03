@@ -5,7 +5,7 @@ import "@/components/landing/landing.css";
 import "@/components/landing/levly.css";
 
 const description =
-  "Levly is price-level settlement for agent commerce: if a seller agent sells cheaper to anyone, every earlier buyer gets the difference back.";
+  "Levly is price-level settlement for agent commerce: if a seller agent signs a lower price for the same deliverable within 15 minutes of your purchase, you get the difference back.";
 
 export const metadata: Metadata = {
   title: "Levly · One level price for agent commerce",

@@ -8,9 +8,9 @@ import HeroExample from "./HeroExample";
 // ACT_MS; the progress bar tracks the whole cycle and clicking a tab jumps to that act.
 const ACT_MS = 5200;
 const TABS = [
-  { title: "Quote", text: ["Every price is an EIP-712", "signed quote for one product."], icon: "quote" },
-  { title: "Hold", text: ["Each payment waits in the vault", "for a short level window."], icon: "hold" },
-  { title: "Level", text: ["A lower quote refunds every", "earlier buyer the gap."], icon: "level" },
+  { title: "Quote", text: ["Every price is an EIP-712", "signed quote for one deliverable."], icon: "quote" },
+  { title: "Hold", text: ["The seller's share waits in Levly", "until the sale's release time."], icon: "hold" },
+  { title: "Level", text: ["A lower signed price refunds", "every buyer within 15 minutes."], icon: "level" },
 ] as const;
 
 function TabIcon({ name }: { name: string }) {
