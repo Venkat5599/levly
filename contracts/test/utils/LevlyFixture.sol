@@ -66,6 +66,7 @@ abstract contract LevlyFixture is Test {
     uint64 internal constant WINDOW = 900;
     uint64 internal constant ACK = 600;
     uint64 internal constant TTL = 600;
+    uint64 internal constant GRACE = 300;
     uint64 internal constant MIN_LIFE = 3600;
     uint256 internal constant FEE_BPS = 1000;
     uint256 internal constant U = 1e6; // one token unit (6 decimals)
@@ -99,7 +100,7 @@ abstract contract LevlyFixture is Test {
     }
 
     function _deployLevly(address sched) internal returns (Levly) {
-        return new Levly(address(core), address(usdc), WINDOW, ACK, TTL, MIN_LIFE, FEE_BPS, sched);
+        return new Levly(address(core), address(usdc), WINDOW, ACK, TTL, GRACE, MIN_LIFE, FEE_BPS, sched);
     }
 
     function _now() internal view returns (uint64) {
@@ -182,5 +183,23 @@ abstract contract LevlyFixture is Test {
 
     function _bookId() internal view returns (bytes32) {
         return levly.bookIdOf(seller, D);
+    }
+
+    /// @dev Full purchase in the book of deliverable `d`: create, budget, receiver, fund, submit, settle.
+    function _buyCompleteD(address buyer, uint256 price, bytes32 d) internal returns (uint256 jobId) {
+        jobId = _createJob(buyer);
+        Levly.Quote memory q = Levly.Quote(seller, buyer, d, price, _now(), _now() + 60, nextNonce++);
+        _setBudget(jobId, q, _sign(sellerKey, q));
+        _setReceiver(jobId);
+        _fund(jobId, buyer, price);
+        vm.prank(seller);
+        core.submit(jobId, d, "");
+        _settle(jobId, buyer);
+    }
+
+    /// @dev Warps past the release time of `jobId` and releases its book.
+    function _releaseAfter(uint256 jobId) internal {
+        vm.warp(uint256(levly.saleOf(jobId).releaseAt) + 1);
+        levly.release(levly.bookOfJob(jobId));
     }
 }
