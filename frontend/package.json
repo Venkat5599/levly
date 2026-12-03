@@ -6,13 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync-deployment": "bun scripts/sync-deployment.ts"
   },
   "dependencies": {
     "motion": "12.23.12",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "levly-sdk": "workspace:*",
+    "viem": "^2.58.8"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",
