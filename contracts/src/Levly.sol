@@ -16,8 +16,9 @@ import {IHederaScheduleService} from "./hedera/IHederaScheduleService.sol";
 /// @title Levly
 /// @notice Settlement hook, evaluator and payout receiver for ERC-8183 jobs. Every sale of a
 ///         deliverable nets down to the lowest price the seller signed for the same deliverable
-///         within WINDOW seconds of that sale, before or after it. Refunds are pushed to buyers;
-///         a buyer that posts a lowering quote earns a finder's fee from the seller's share.
+///         within WINDOW seconds of that sale, before or after it. Refunds are pushed to buyers.
+///         A buyer that posts a lowering quote accrues a finder's fee on each sale it levels; the
+///         fees are paid from the sale's final floor when the sale is released.
 contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
 
@@ -47,12 +48,18 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         Dropped
     }
 
+    /// @notice Finder fee accrued on one sale, paid at release.
+    struct Accrual {
+        address finder;
+        uint96 amount;
+    }
+
     struct Sale {
         uint256 jobId;
         address buyer;
         uint256 price;
         uint64 paidAt;
-        uint64 protectedUntil;
+        uint64 releaseAt;
         uint256 floor;
         uint256 refunded;
         uint256 feePaid;
@@ -66,6 +73,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     );
     uint256 public constant MAX_LIVE_SALES = 32;
     uint256 public constant MAX_POINTS = 64;
+    uint256 public constant MAX_FINDERS = 8;
     uint256 public constant BPS = 10_000;
     uint256 public constant SCHEDULED_RELEASE_GAS = 2_000_000;
 
@@ -74,6 +82,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     uint64 public immutable WINDOW;
     uint64 public immutable ACK_TIMEOUT;
     uint64 public immutable MAX_QUOTE_TTL;
+    uint64 public immutable POST_GRACE;
     uint64 public immutable MIN_JOB_LIFETIME;
     uint256 public immutable FINDER_FEE_BPS;
     address public immutable scheduleService;
@@ -88,16 +97,14 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     mapping(uint256 => uint64) public submittedAt;
     /// @notice Book of each job (set at `setBudget`).
     mapping(uint256 => bytes32) public bookOfJob;
-    /// @notice Seller key of each book (set when the first point is added).
+    /// @notice Seller key of each book (set when the first quote is recorded).
     mapping(bytes32 => address) public sellerOfBook;
-    /// @notice Finder fee recorded on a pending sale, paid when the sale completes.
-    mapping(uint256 => mapping(address => uint256)) public pendingFee;
-    /// @notice Sum of the pending finder fees of a sale.
-    mapping(uint256 => uint256) public pendingFeeTotal;
+    /// @notice EIP-712 digests of every quote already recorded as a point.
+    mapping(bytes32 => bool) public seenDigest;
 
     mapping(uint256 => Quote) private _quotes;
     mapping(uint256 => Sale) private _sales;
-    mapping(uint256 => address[]) private _pendingFinders;
+    mapping(uint256 => Accrual[]) private _accruals;
     mapping(bytes32 => uint256[]) private _live;
     mapping(bytes32 => Point[]) private _points;
 
@@ -118,13 +125,14 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         address indexed buyer,
         uint256 price,
         uint64 paidAt,
-        uint64 protectedUntil,
+        uint64 releaseAt,
         uint256 floor
     );
     event SaleCompleted(bytes32 indexed bookId, uint256 indexed jobId, uint256 amount);
     event SaleDropped(bytes32 indexed bookId, uint256 indexed jobId);
     event PriceLevelled(bytes32 indexed bookId, uint256 price, address indexed finder, uint256 salesAffected);
     event Refunded(bytes32 indexed bookId, uint256 indexed jobId, address indexed buyer, uint256 amount);
+    event FinderAccrued(bytes32 indexed bookId, uint256 indexed jobId, address indexed finder, uint256 amount);
     event FinderPaid(bytes32 indexed bookId, uint256 indexed jobId, address indexed finder, uint256 amount);
     event Released(bytes32 indexed bookId, uint256 indexed jobId, address indexed seller, uint256 amount);
     event Credited(address indexed account, uint256 amount);
@@ -153,6 +161,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     error WrongStatus();
     error AmountMismatch();
     error NothingToClaim();
+    error CoreFeesNotZero();
 
     // ------------------------------------------------------------------ construction
 
@@ -162,6 +171,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         uint64 window_,
         uint64 ackTimeout_,
         uint64 maxQuoteTtl_,
+        uint64 postGrace_,
         uint64 minJobLifetime_,
         uint256 finderFeeBps_,
         address scheduleService_
@@ -173,6 +183,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         WINDOW = window_;
         ACK_TIMEOUT = ackTimeout_;
         MAX_QUOTE_TTL = maxQuoteTtl_;
+        POST_GRACE = postGrace_;
         MIN_JOB_LIFETIME = minJobLifetime_;
         FINDER_FEE_BPS = finderFeeBps_;
         scheduleService = scheduleService_;
@@ -237,8 +248,6 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         if (s.jobId == 0 || s.status != SaleStatus.Pending || sub == 0) revert WrongStatus();
         if (msg.sender != s.buyer && block.timestamp < uint256(sub) + ACK_TIMEOUT) revert AckWindowOpen();
         core.complete(jobId, bytes32(0), "");
-        // A zero-price sale gets no disbursement callback from the core; complete it here.
-        if (s.status == SaleStatus.Pending) _completeSale(bookOfJob[jobId], s);
     }
 
     /// @notice Buyer rejects a submitted delivery before `submittedAt + ACK_TIMEOUT`. The core
@@ -266,32 +275,39 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     }
 
     /// @notice Records a seller-signed quote as a price point with `finder = q.buyer` and levels
-    ///         the book. Does not consume the quote nonce.
+    ///         the book. Does not consume the quote nonce. A quote already recorded (same EIP-712
+    ///         digest) is ignored without revert.
     function postQuote(Quote calldata q, bytes calldata sig) external nonReentrant {
-        _checkWellFormed(q);
-        _checkSignature(q, sig);
-        bytes32 bookId = bookIdOf(q.seller, q.deliverable);
-        emit QuoteRecorded(bookId, q.seller, q.buyer, q.price, q.issuedAt, q.expiresAt, true);
-        _addPoint(bookId, q.seller, Point(q.price, q.issuedAt, q.expiresAt, q.buyer));
+        Quote memory m = q;
+        _checkWellFormed(m);
+        if (m.issuedAt > block.timestamp) revert QuoteNotActive();
+        bytes32 digest = _digest(m);
+        _checkSignature(digest, m.seller, sig);
+        if (seenDigest[digest]) return;
+        seenDigest[digest] = true;
+        bytes32 bookId = bookIdOf(m.seller, m.deliverable);
+        emit QuoteRecorded(bookId, m.seller, m.buyer, m.price, m.issuedAt, m.expiresAt, true);
+        _addPoint(bookId, m.seller, Point(m.price, m.issuedAt, m.expiresAt, m.buyer));
     }
 
-    /// @notice Pays the seller share of every Completed sale past `protectedUntil` and removes
-    ///         Released and Dropped sales from the live list.
+    /// @notice Pays every Completed sale past `releaseAt`: accrued finder fees in accrual order
+    ///         up to the sale's floor, then the rest of the floor to the seller. Removes Released
+    ///         and Dropped sales from the live list.
     function release(bytes32 bookId) external nonReentrant {
         _sweep(bookId, true);
     }
 
     /// @notice Schedules `release(bookId)` through the Hedera Schedule Service one second after the
-    ///         latest `protectedUntil` of the book's live sales. No effect when the service is unset
-    ///         or the book has no live sales.
+    ///         latest `releaseAt` of the book's live sales. No effect when the service is unset or
+    ///         the book has no live sales.
     function scheduleRelease(bytes32 bookId) external nonReentrant returns (int64 responseCode) {
         if (scheduleService == address(0)) return 0;
         uint256[] storage ids = _live[bookId];
         uint64 latest;
         for (uint256 i; i < ids.length; ++i) {
             Sale storage s = _sales[ids[i]];
-            if ((s.status == SaleStatus.Pending || s.status == SaleStatus.Completed) && s.protectedUntil > latest) {
-                latest = s.protectedUntil;
+            if ((s.status == SaleStatus.Pending || s.status == SaleStatus.Completed) && s.releaseAt > latest) {
+                latest = s.releaseAt;
             }
         }
         if (latest == 0) return 0;
@@ -313,11 +329,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     // ------------------------------------------------------------------ views
 
     function quoteDigest(Quote calldata q) public view returns (bytes32) {
-        return _hashTypedDataV4(
-            keccak256(
-                abi.encode(QUOTE_TYPEHASH, q.seller, q.buyer, q.deliverable, q.price, q.issuedAt, q.expiresAt, q.nonce)
-            )
-        );
+        return _digest(q);
     }
 
     function bookIdOf(address seller, bytes32 deliverable) public pure returns (bytes32) {
@@ -341,8 +353,27 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         return _quotes[jobId];
     }
 
-    function pendingFindersOf(uint256 jobId) external view returns (address[] memory) {
-        return _pendingFinders[jobId];
+    /// @notice Finder fees accrued on the sale, in accrual order (at most MAX_FINDERS entries).
+    function accrualsOf(uint256 jobId) external view returns (Accrual[] memory) {
+        return _accruals[jobId];
+    }
+
+    /// @notice Finders with an accrued fee on the sale, in accrual order.
+    function findersOf(uint256 jobId) external view returns (address[] memory finders) {
+        Accrual[] storage acc = _accruals[jobId];
+        finders = new address[](acc.length);
+        for (uint256 i; i < acc.length; ++i) {
+            finders[i] = acc[i].finder;
+        }
+    }
+
+    /// @notice Finder fee accrued by `finder` on the sale (paid at release up to the final floor).
+    function accruedFee(uint256 jobId, address finder) external view returns (uint256) {
+        Accrual[] storage acc = _accruals[jobId];
+        for (uint256 i; i < acc.length; ++i) {
+            if (acc[i].finder == finder) return acc[i].amount;
+        }
+        return 0;
     }
 
     // ------------------------------------------------------------------ hook handlers
@@ -355,10 +386,11 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         if (token_ != address(token)) revert WrongToken();
         if (optParams.length == 0) revert NoQuote();
         (Quote memory q, bytes memory sig) = abi.decode(optParams, (Quote, bytes));
-        _checkSignatureMem(q, sig);
+        bytes32 digest = _digest(q);
+        _checkSignature(digest, q.seller, sig);
         if (q.seller != job.provider || q.buyer != job.client) revert NotParty();
-        if (amount != q.price) revert PriceMismatch();
-        if (q.issuedAt > q.expiresAt || q.expiresAt - q.issuedAt > MAX_QUOTE_TTL) revert QuoteMalformed();
+        if (amount != q.price || q.price == 0) revert PriceMismatch();
+        _checkWellFormed(q);
         if (block.timestamp < q.issuedAt || block.timestamp > q.expiresAt) revert QuoteNotActive();
         if (nonceUsed[q.seller][q.nonce]) revert NonceUsed();
         nonceUsed[q.seller][q.nonce] = true;
@@ -366,8 +398,13 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         bytes32 bookId = bookIdOf(q.seller, q.deliverable);
         _quotes[jobId] = q;
         bookOfJob[jobId] = bookId;
+        if (sellerOfBook[bookId] == address(0)) sellerOfBook[bookId] = q.seller;
         emit QuoteRecorded(bookId, q.seller, q.buyer, q.price, q.issuedAt, q.expiresAt, false);
-        _addPoint(bookId, q.seller, Point(q.price, q.issuedAt, q.expiresAt, address(0)));
+        // A quote already posted with postQuote is already a point in the book.
+        if (!seenDigest[digest]) {
+            seenDigest[digest] = true;
+            _addPoint(bookId, q.seller, Point(q.price, q.issuedAt, q.expiresAt, address(0)));
+        }
     }
 
     function _beforeFund(uint256 jobId) internal {
@@ -376,6 +413,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         if (job.hook != address(this) || job.evaluator != address(this) || job.payoutReceiver != address(this)) {
             revert NotLevlyJob();
         }
+        if (core.platformFeeBP() != 0 || core.evaluatorFeeBP() != 0) revert CoreFeesNotZero();
         if (uint256(job.expiredAt) < block.timestamp + ACK_TIMEOUT + 1 hours) revert JobTooShort();
         if (_sweep(bookOfJob[jobId], false) >= MAX_LIVE_SALES) revert BookFull();
     }
@@ -399,7 +437,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         s.buyer = q.buyer;
         s.price = q.price;
         s.paidAt = nowTs;
-        s.protectedUntil = nowTs + WINDOW;
+        s.releaseAt = nowTs + WINDOW + MAX_QUOTE_TTL + POST_GRACE;
         s.floor = q.price;
         s.status = SaleStatus.Pending;
 
@@ -410,44 +448,46 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
             if (_overlaps(s.paidAt, pt)) _lower(bookId, s, pt.price, pt.finder);
         }
         _live[bookId].push(jobId);
-        emit SaleOpened(bookId, jobId, s.buyer, s.price, s.paidAt, s.protectedUntil, s.floor);
+        emit SaleOpened(bookId, jobId, s.buyer, s.price, s.paidAt, s.releaseAt, s.floor);
     }
 
     function _completeSale(bytes32 bookId, Sale storage s) internal {
         uint256 jobId = s.jobId;
         s.status = SaleStatus.Completed;
         emit SaleCompleted(bookId, jobId, s.price);
-
         uint256 refund = s.price - s.floor;
         if (refund > 0) {
             s.refunded = refund;
             _pay(s.buyer, refund);
             emit Refunded(bookId, jobId, s.buyer, refund);
         }
-        address[] storage finders = _pendingFinders[jobId];
-        for (uint256 i; i < finders.length; ++i) {
-            address finder = finders[i];
-            uint256 fee = pendingFee[jobId][finder];
-            if (fee == 0) continue;
-            pendingFee[jobId][finder] = 0;
+    }
+
+    function _dropSale(bytes32 bookId, Sale storage s) internal {
+        s.status = SaleStatus.Dropped;
+        emit SaleDropped(bookId, s.jobId);
+    }
+
+    /// @dev Pays a due sale: accrued finder fees in accrual order until the floor is used up,
+    ///      then the rest of the floor to the seller.
+    function _releaseSale(bytes32 bookId, address seller, Sale storage s) internal {
+        uint256 jobId = s.jobId;
+        s.status = SaleStatus.Released;
+        uint256 remaining = s.floor;
+        Accrual[] storage acc = _accruals[jobId];
+        uint256 n = acc.length;
+        for (uint256 i; i < n && remaining > 0; ++i) {
+            Accrual memory a = acc[i];
+            address finder = a.finder;
+            uint256 fee = a.amount;
+            if (fee > remaining) fee = remaining;
+            remaining -= fee;
             s.feePaid += fee;
             _pay(finder, fee);
             emit FinderPaid(bookId, jobId, finder, fee);
         }
-        delete _pendingFinders[jobId];
-        pendingFeeTotal[jobId] = 0;
-    }
-
-    function _dropSale(bytes32 bookId, Sale storage s) internal {
-        uint256 jobId = s.jobId;
-        s.status = SaleStatus.Dropped;
-        address[] storage finders = _pendingFinders[jobId];
-        for (uint256 i; i < finders.length; ++i) {
-            pendingFee[jobId][finders[i]] = 0;
-        }
-        delete _pendingFinders[jobId];
-        pendingFeeTotal[jobId] = 0;
-        emit SaleDropped(bookId, jobId);
+        _pay(seller, remaining);
+        emit Released(bookId, jobId, seller, remaining);
     }
 
     /// @dev Drops stale Pending sales, optionally releases due Completed sales, compacts the live
@@ -461,11 +501,8 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
             Sale storage s = _sales[jobId];
             if (s.status == SaleStatus.Pending && !_jobActive(jobId)) {
                 _dropSale(bookId, s);
-            } else if (releaseDue && s.status == SaleStatus.Completed && block.timestamp > s.protectedUntil) {
-                uint256 share = s.floor - s.feePaid;
-                s.status = SaleStatus.Released;
-                _pay(seller, share);
-                emit Released(bookId, jobId, seller, share);
+            } else if (releaseDue && s.status == SaleStatus.Completed && block.timestamp > s.releaseAt) {
+                _releaseSale(bookId, seller, s);
             }
             if (s.status == SaleStatus.Pending || s.status == SaleStatus.Completed) {
                 if (kept != r) ids[kept] = jobId;
@@ -498,26 +535,10 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
 
     // ------------------------------------------------------------------ points and levelling
 
+    /// @dev Applies the point to every live sale, then prunes old points and stores the new point
+    ///      unless it is stale or dominated by a stored point.
     function _addPoint(bytes32 bookId, address seller, Point memory pt) internal {
         if (sellerOfBook[bookId] == address(0)) sellerOfBook[bookId] = seller;
-        Point[] storage pts = _points[bookId];
-        uint256 horizon = 2 * uint256(WINDOW);
-        if (block.timestamp > horizon) {
-            uint256 cutoff = block.timestamp - horizon;
-            uint256 n = pts.length;
-            uint256 kept;
-            for (uint256 r; r < n; ++r) {
-                if (pts[r].validUntil >= cutoff) {
-                    if (kept != r) pts[kept] = pts[r];
-                    ++kept;
-                }
-            }
-            for (uint256 i = n; i > kept; --i) {
-                pts.pop();
-            }
-        }
-        if (pts.length >= MAX_POINTS) revert PointsFull();
-        pts.push(pt);
 
         uint256[] storage ids = _live[bookId];
         uint256 affected;
@@ -528,39 +549,70 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
             if (_lower(bookId, s, pt.price, pt.finder)) ++affected;
         }
         if (affected > 0) emit PriceLevelled(bookId, pt.price, pt.finder, affected);
+
+        Point[] storage pts = _points[bookId];
+        uint256 cutoff = block.timestamp > WINDOW ? block.timestamp - WINDOW : 0;
+        uint256 n = pts.length;
+        uint256 kept;
+        bool dominated;
+        for (uint256 r; r < n; ++r) {
+            Point memory old = pts[r];
+            if (old.validUntil < cutoff) continue;
+            if (old.price <= pt.price && old.validFrom <= pt.validFrom && old.validUntil >= pt.validUntil) {
+                // Dominated: every future sale the new point overlaps is overlapped by `old` at a
+                // price at or below it. Finish compacting and do not store the new point.
+                dominated = true;
+            }
+            if (kept != r) pts[kept] = old;
+            ++kept;
+        }
+        for (uint256 i = n; i > kept; --i) {
+            pts.pop();
+        }
+        if (dominated || pt.validUntil < cutoff) return;
+        if (kept >= MAX_POINTS) revert PointsFull();
+        pts.push(pt);
     }
 
-    /// @dev Lowers the floor of `s` to `p` (never below the finder fees already committed on the
-    ///      sale) and pays or records the refund and finder fee. Returns whether the floor moved.
+    /// @dev Lowers the floor of `s` to `p`. A completed sale's buyer receives the difference at
+    ///      once; a pending sale's buyer receives `price - floor` at completion. A posted point
+    ///      accrues the finder's fee on the sale. Returns whether the floor moved.
     function _lower(bytes32 bookId, Sale storage s, uint256 p, address finder) internal returns (bool) {
+        if (s.floor <= p) return false;
         uint256 jobId = s.jobId;
-        uint256 committed = s.feePaid + pendingFeeTotal[jobId];
-        uint256 newFloor = p > committed ? p : committed;
-        if (s.floor <= newFloor) return false;
-        uint256 delta = s.floor - newFloor;
-        s.floor = newFloor;
-
-        uint256 fee;
-        if (finder != address(0)) {
-            fee = (delta * FINDER_FEE_BPS) / BPS;
-            uint256 room = newFloor - committed;
-            if (fee > room) fee = room;
-        }
+        uint256 delta = s.floor - p;
+        s.floor = p;
         if (s.status == SaleStatus.Completed) {
             s.refunded += delta;
             _pay(s.buyer, delta);
             emit Refunded(bookId, jobId, s.buyer, delta);
-            if (fee > 0) {
-                s.feePaid += fee;
-                _pay(finder, fee);
-                emit FinderPaid(bookId, jobId, finder, fee);
-            }
-        } else if (fee > 0) {
-            if (pendingFee[jobId][finder] == 0) _pendingFinders[jobId].push(finder);
-            pendingFee[jobId][finder] += fee;
-            pendingFeeTotal[jobId] += fee;
+        }
+        if (finder != address(0)) {
+            uint256 fee = (delta * FINDER_FEE_BPS) / BPS;
+            if (fee > 0) _accrue(bookId, jobId, finder, fee);
         }
         return true;
+    }
+
+    /// @dev Adds `fee` to the finder's accrual on the sale. A new finder beyond MAX_FINDERS accrues
+    ///      nothing. Amounts saturate at 2^96 - 1, far above any fee payable from a floor.
+    function _accrue(bytes32 bookId, uint256 jobId, address finder, uint256 fee) internal {
+        Accrual[] storage acc = _accruals[jobId];
+        uint256 n = acc.length;
+        uint256 i;
+        while (i < n && acc[i].finder != finder) {
+            ++i;
+        }
+        uint256 before = i < n ? acc[i].amount : 0;
+        uint256 total = before + fee;
+        if (total > type(uint96).max) total = type(uint96).max;
+        if (i == n) {
+            if (n >= MAX_FINDERS) return;
+            acc.push(Accrual(finder, uint96(total)));
+        } else {
+            acc[i].amount = uint96(total);
+        }
+        emit FinderAccrued(bookId, jobId, finder, total - before);
     }
 
     function _overlaps(uint64 paidAt, Point memory pt) internal view returns (bool) {
@@ -571,23 +623,21 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
 
     // ------------------------------------------------------------------ quotes and payouts
 
-    function _checkWellFormed(Quote calldata q) internal view {
-        if (q.issuedAt > q.expiresAt || q.expiresAt - q.issuedAt > MAX_QUOTE_TTL) revert QuoteMalformed();
-    }
-
-    function _checkSignature(Quote calldata q, bytes calldata sig) internal view {
-        (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(quoteDigest(q), sig);
-        if (err != ECDSA.RecoverError.NoError || signer != q.seller) revert BadSignature();
-    }
-
-    function _checkSignatureMem(Quote memory q, bytes memory sig) internal view {
-        bytes32 digest = _hashTypedDataV4(
+    function _digest(Quote memory q) internal view returns (bytes32) {
+        return _hashTypedDataV4(
             keccak256(
                 abi.encode(QUOTE_TYPEHASH, q.seller, q.buyer, q.deliverable, q.price, q.issuedAt, q.expiresAt, q.nonce)
             )
         );
+    }
+
+    function _checkWellFormed(Quote memory q) internal view {
+        if (q.issuedAt > q.expiresAt || q.expiresAt - q.issuedAt > MAX_QUOTE_TTL) revert QuoteMalformed();
+    }
+
+    function _checkSignature(bytes32 digest, address seller, bytes memory sig) internal pure {
         (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, sig);
-        if (err != ECDSA.RecoverError.NoError || signer != q.seller) revert BadSignature();
+        if (err != ECDSA.RecoverError.NoError || signer != seller) revert BadSignature();
     }
 
     /// @dev Pushes `amount` to `to`; on a revert or a false return the amount is credited instead.
