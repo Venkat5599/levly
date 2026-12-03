@@ -4,5 +4,5 @@
     "strict": true, "skipLibCheck": true, "noEmit": true, "types": ["bun"],
     "resolveJsonModule": true, "esModuleInterop": true
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "scripts"]
 }
