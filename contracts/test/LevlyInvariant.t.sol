@@ -24,6 +24,18 @@ contract LevlyHandler is Test {
     uint256 internal nonce = 1_000_000;
     uint256 public ghostSettled;
     uint256 public ghostCredits;
+    uint256 public constant payoutKey = 0x0E1;
+    address public payout = vm.addr(0x0E1);
+    address public keeper = makeAddr("keeper");
+
+    /// Actors 0..4, the seller key, its payout wallet and the keeper.
+    function _who(uint256 seed) internal view returns (address) {
+        uint256 k = seed % 8;
+        if (k < 5) return actors[k];
+        if (k == 5) return seller;
+        if (k == 6) return payout;
+        return keeper;
+    }
 
     constructor(Levly levly_, ERC8183 core_, FreezableUSDC usdc_, uint256 sellerKey_) {
         levly = levly_;
@@ -159,15 +171,37 @@ contract LevlyHandler is Test {
         levly.release(levly.bookIdOf(seller, _d(seed)));
     }
 
+    /// A third-party keeper releases late enough to earn the tip when sales are due.
+    function keeperRelease(uint256 seed, uint256 late) external {
+        vm.warp(block.timestamp + bound(late, 0, 120));
+        bytes32 bookId = levly.bookIdOf(seller, _d(seed));
+        vm.prank(keeper);
+        levly.release(bookId);
+    }
+
+    /// The seller key binds its payout wallet (once; later attempts revert and are ignored).
+    function bindPayout() external {
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes32 digest = levly.payoutBindingDigest(seller, payout, levly.payoutNonce(seller), deadline);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(payoutKey, digest);
+        vm.prank(seller);
+        try levly.bindPayout(payout, deadline, abi.encodePacked(r, s, v)) {} catch {}
+    }
+
     function freeze(uint256 actorSeed, bool frozen) external {
-        address a = actorSeed % 7 == 6 ? seller : actors[actorSeed % actors.length];
-        usdc.setFrozen(a, frozen);
+        usdc.setFrozen(_who(actorSeed), frozen);
     }
 
     function claim(uint256 actorSeed) external {
-        address a = actorSeed % 7 == 6 ? seller : actors[actorSeed % actors.length];
-        vm.prank(a);
+        vm.prank(_who(actorSeed));
         try levly.claim() {} catch {}
+    }
+
+    /// Claims to another address (works while the claimer itself is frozen).
+    function claimTo(uint256 actorSeed, uint256 toSeed) external {
+        address to = actors[toSeed % actors.length];
+        vm.prank(_who(actorSeed));
+        try levly.claim(to) {} catch {}
     }
 }
 
@@ -192,7 +226,16 @@ contract LevlyInvariantTest is LevlyFixture {
             expected += levly.credit(handler.actors(i));
         }
         expected += levly.credit(seller);
+        expected += levly.credit(handler.payout());
+        expected += levly.credit(handler.keeper());
         assertEq(usdc.balanceOf(address(levly)), expected);
+    }
+
+    /// Once bound, the payout wallet never changes (no handler action holds its signature for a change).
+    function invariant_payoutBoundOnlyToOwnerWallet() public view {
+        address p = levly.payoutOf(seller);
+        assertTrue(p == address(0) || p == handler.payout());
+        assertLe(levly.payoutNonce(seller), 1);
     }
 
     function afterInvariant() external view {
@@ -205,6 +248,7 @@ contract LevlyInvariantTest is LevlyFixture {
         }
         console2.log("settled sales in run:", handler.ghostSettled(), "jobs:", handler.jobCount());
         console2.log("released sales:", released, "finder fees paid:", fees);
+        console2.log("keeper tips received:", usdc.balanceOf(handler.keeper()) + levly.credit(handler.keeper()));
     }
 
     /// Every completed or released sale has refunded + floor == price and feePaid <= floor.
