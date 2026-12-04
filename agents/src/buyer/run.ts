@@ -20,7 +20,7 @@ import {
   type SignedQuote,
   type WireQuote,
 } from "levly-sdk";
-import { chainNow, connectSigner, readLevlyInfo, sepoliaClient, type LevlyInfo, type Signer } from "../chain";
+import { chainNow, connectSigner, readLevlyInfo, revertName, sepoliaClient, waitForChainTime, type LevlyInfo, type Signer } from "../chain";
 import { buyerPolicyName, chainConfig, directoryConfig, keysFrom, opt, TOKEN_DECIMALS, type Env } from "../config";
 import { llmFromEnv } from "../llm";
 import type { Mode, Turn } from "../seller/policy";
@@ -94,6 +94,30 @@ export async function settleOrReject(input: {
   if (bytes && sha256(bytes) === input.deliverable.toLowerCase()) return { action: "settled", hash: await input.settle() };
   reason ??= "sha256 of the delivered bytes does not match the deliverable";
   return { action: "rejected", hash: await input.reject(), reason };
+}
+
+/**
+ * Posts a quote, retrying once when the simulation reverts with QuoteNotActive (or with no
+ * revert data while the latest block is still before `issuedAt`). The RPC simulates at its
+ * latest block, which can be older than the seller's view of the chain; waiting until the
+ * chain reaches `issuedAt` and one block more makes the quote active.
+ */
+export async function postQuoteWithRetry(o: {
+  quote: SignedQuote;
+  send: () => Promise<Hex>;
+  waitUntil: (ts: number) => Promise<boolean>;
+  chainNow: () => Promise<number>;
+}): Promise<Hex> {
+  try {
+    return await o.send();
+  } catch (err) {
+    const name = revertName(err, levlyAbi);
+    const issuedAt = Number(o.quote.quote.issuedAt);
+    const notYet = name === "QuoteNotActive" || (name === null && (await o.chainNow()) < issuedAt);
+    if (!notYet) throw err;
+    await o.waitUntil(issuedAt + 1);
+    return o.send();
+  }
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
@@ -212,7 +236,12 @@ export async function runPurchase(o: PurchaseOptions): Promise<PurchaseRecord> {
       rec.quotesReceived.push(r.quote);
       // Post every quote on receipt, before deciding.
       try {
-        const { hash } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "postQuote", args: [signed.quote, signed.signature] });
+        const hash = await postQuoteWithRetry({
+          quote: signed,
+          send: async () => (await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "postQuote", args: [signed.quote, signed.signature] })).hash,
+          waitUntil: (ts) => waitForChainTime(signer.publicClient, ts, { pollMs: 1000, timeoutMs: 30_000 }),
+          chainNow: () => chainNow(signer.publicClient),
+        });
         step(`postQuote ${r.offer}`, hash);
       } catch (err) {
         rec.refused.push(`postQuote failed: ${(err as Error).message.split("\n")[0]}`);
