@@ -70,6 +70,10 @@ abstract contract LevlyFixture is Test {
     uint64 internal constant MIN_LIFE = 3600;
     uint256 internal constant FEE_BPS = 1000;
     uint256 internal constant U = 1e6; // one token unit (6 decimals)
+    uint256 internal constant TIP_BPS = 10;
+    uint256 internal constant TIP_CAP = 50_000;
+    uint64 internal constant MARGIN = 5;
+    uint256 internal constant SCHED_GAS = 3_000_000;
 
     ERC8183 internal core;
     FreezableUSDC internal usdc;
@@ -99,8 +103,37 @@ abstract contract LevlyFixture is Test {
         vm.stopPrank();
     }
 
+    function _cfg(address sched) internal view returns (Levly.Config memory) {
+        return Levly.Config({
+            core: address(core),
+            token: address(usdc),
+            window: WINDOW,
+            ackTimeout: ACK,
+            maxQuoteTtl: TTL,
+            postGrace: GRACE,
+            minJobLifetime: MIN_LIFE,
+            finderFeeBps: FEE_BPS,
+            scheduleService: sched,
+            keeperTipBps: TIP_BPS,
+            keeperTipCap: TIP_CAP,
+            scheduleMargin: MARGIN,
+            scheduledReleaseGas: SCHED_GAS
+        });
+    }
+
     function _deployLevly(address sched) internal returns (Levly) {
-        return new Levly(address(core), address(usdc), WINDOW, ACK, TTL, GRACE, MIN_LIFE, FEE_BPS, sched);
+        return new Levly(_cfg(sched));
+    }
+
+    /// @dev EIP-712 signature of `key` over PayoutBinding{seller_, payout, payoutNonce[seller_], deadline}.
+    function _payoutSig(uint256 key, address seller_, address payout, uint256 deadline)
+        internal
+        view
+        returns (bytes memory)
+    {
+        bytes32 digest = levly.payoutBindingDigest(seller_, payout, levly.payoutNonce(seller_), deadline);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
+        return abi.encodePacked(r, s, v);
     }
 
     function _now() internal view returns (uint64) {
@@ -182,7 +215,8 @@ abstract contract LevlyFixture is Test {
     }
 
     function _bookId() internal view returns (bytes32) {
-        return levly.bookIdOf(seller, D);
+        // Computed locally (no external call) so it can sit between vm.prank and the pranked call.
+        return keccak256(abi.encode(seller, D));
     }
 
     /// @dev Full purchase in the book of deliverable `d`: create, budget, receiver, fund, submit, settle.

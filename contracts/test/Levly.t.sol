@@ -989,12 +989,12 @@ contract LevlyTest is LevlyFixture {
         uint256 j2 = _buy(b2, 1 * U);
         uint64 latest = levly.saleOf(j2).releaseAt;
         vm.expectEmit(true, false, false, true, address(levly));
-        emit Levly.ReleaseScheduled(_bookId(), latest + 1, 22);
+        emit Levly.ReleaseScheduled(_bookId(), latest + MARGIN, 22);
         int64 rc = levly.scheduleRelease(_bookId());
         assertEq(rc, 22);
         assertEq(sched.lastTo(), address(levly));
-        assertEq(sched.lastExpiry(), latest + 1);
-        assertEq(sched.lastGas(), 2_000_000);
+        assertEq(sched.lastExpiry(), latest + MARGIN);
+        assertEq(sched.lastGas(), SCHED_GAS);
         assertEq(sched.lastValue(), 0);
         assertEq(sched.lastData(), abi.encodeCall(Levly.release, (_bookId())));
     }
@@ -1070,9 +1070,427 @@ contract LevlyTest is LevlyFixture {
     }
 
     function test_constructorChecks() public {
+        Levly.Config memory c = _cfg(address(0));
+        c.core = address(0);
         vm.expectRevert(bytes("Levly: zero address"));
-        new Levly(address(0), address(usdc), WINDOW, ACK, TTL, GRACE, MIN_LIFE, FEE_BPS, address(0));
+        new Levly(c);
+        c = _cfg(address(0));
+        c.finderFeeBps = 10_001;
         vm.expectRevert(bytes("Levly: fee bps"));
-        new Levly(address(core), address(usdc), WINDOW, ACK, TTL, GRACE, MIN_LIFE, 10_001, address(0));
+        new Levly(c);
+        c = _cfg(address(0));
+        c.keeperTipBps = 10_001;
+        vm.expectRevert(bytes("Levly: fee bps"));
+        new Levly(c);
+        c = _cfg(address(0));
+        c.scheduleMargin = 0;
+        vm.expectRevert(bytes("Levly: schedule"));
+        new Levly(c);
+        c = _cfg(address(0));
+        c.scheduledReleaseGas = 15_000_001;
+        vm.expectRevert(bytes("Levly: schedule"));
+        new Levly(c);
+    }
+
+    // ================================================================ v4: payout binding
+
+    uint256 internal constant OWNER_KEY = 0x0E1;
+    uint256 internal constant OWNER2_KEY = 0x0E2;
+
+    function _bind(uint256 ownerKey) internal returns (address owner) {
+        owner = vm.addr(ownerKey);
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory sig = _payoutSig(ownerKey, seller, owner, deadline);
+        vm.prank(seller);
+        levly.bindPayout(owner, deadline, sig);
+    }
+
+    function test_payout_digestMatchesManualEncoding() public view {
+        bytes32 domain = keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256("Levly"),
+                keccak256("1"),
+                block.chainid,
+                address(levly)
+            )
+        );
+        bytes32 typeHash = keccak256("PayoutBinding(address seller,address payout,uint256 nonce,uint256 deadline)");
+        assertEq(levly.PAYOUT_TYPEHASH(), typeHash);
+        bytes32 structHash = keccak256(abi.encode(typeHash, seller, b1, uint256(3), uint256(1_900_000_000)));
+        assertEq(
+            levly.payoutBindingDigest(seller, b1, 3, 1_900_000_000),
+            keccak256(abi.encodePacked("\x19\x01", domain, structHash))
+        );
+        assertEq(levly.KEEPER_TIP_BPS(), TIP_BPS);
+        assertEq(levly.KEEPER_TIP_CAP(), TIP_CAP);
+    }
+
+    function test_payout_bindAndReleaseGoesToPayout() public {
+        address owner = vm.addr(OWNER_KEY);
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory sig = _payoutSig(OWNER_KEY, seller, owner, deadline);
+        vm.expectEmit(true, true, false, false, address(levly));
+        emit Levly.PayoutBound(seller, owner);
+        vm.prank(seller);
+        levly.bindPayout(owner, deadline, sig);
+        assertEq(levly.payoutOf(seller), owner);
+        assertEq(levly.payoutNonce(seller), 1);
+
+        // Same journey as CUJ 1 overlapping: finder fees unchanged, seller share to the owner.
+        uint256 j1 = _buyComplete(b1, 10 * U);
+        _post(_qNow(b3, 8 * U));
+        vm.recordLogs();
+        _releaseAfter(j1);
+        assertEq(_count(vm.getRecordedLogs(), FINDER_PAID), 1);
+        assertEq(usdc.balanceOf(b3), 200_000);
+        assertEq(usdc.balanceOf(owner), 7_800_000);
+        assertEq(usdc.balanceOf(seller), 0);
+        assertEq(usdc.balanceOf(b1), 2 * U);
+        assertEq(usdc.balanceOf(address(levly)), 0);
+    }
+
+    function test_payout_badSignatures() public {
+        address owner = vm.addr(OWNER_KEY);
+        uint256 deadline = block.timestamp + 1 hours;
+        // Signed by someone else (the seller key itself cannot vouch for the owner wallet).
+        bytes memory bySeller = _payoutSig(sellerKey, seller, owner, deadline);
+        vm.prank(seller);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.bindPayout(owner, deadline, bySeller);
+        // Signed by the owner for another seller key.
+        bytes memory forOther = _payoutSig(OWNER_KEY, stranger, owner, deadline);
+        vm.prank(seller);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.bindPayout(owner, deadline, forOther);
+        // A valid signature submitted by another key binds nothing for the seller.
+        bytes memory good = _payoutSig(OWNER_KEY, seller, owner, deadline);
+        vm.prank(stranger);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.bindPayout(owner, deadline, good);
+        // Different deadline than signed, malformed bytes, zero payout.
+        vm.startPrank(seller);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.bindPayout(owner, deadline + 1, good);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.bindPayout(owner, deadline, hex"1234");
+        vm.expectRevert(Levly.ZeroPayout.selector);
+        levly.bindPayout(address(0), deadline, good);
+        vm.stopPrank();
+        assertEq(levly.payoutOf(seller), address(0));
+    }
+
+    function test_payout_expired() public {
+        address owner = vm.addr(OWNER_KEY);
+        uint256 deadline = block.timestamp + 10;
+        bytes memory sig = _payoutSig(OWNER_KEY, seller, owner, deadline);
+        vm.warp(deadline + 1);
+        vm.prank(seller);
+        vm.expectRevert(Levly.SignatureExpired.selector);
+        levly.bindPayout(owner, deadline, sig);
+    }
+
+    function test_payout_setOnceAndReplay() public {
+        address owner = vm.addr(OWNER_KEY);
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory sig = _payoutSig(OWNER_KEY, seller, owner, deadline);
+        vm.prank(seller);
+        levly.bindPayout(owner, deadline, sig);
+
+        // Set once: neither a replay nor a new owner signature lets the seller key rebind.
+        vm.prank(seller);
+        vm.expectRevert(Levly.PayoutAlreadyBound.selector);
+        levly.bindPayout(owner, deadline, sig);
+        address other = vm.addr(OWNER2_KEY);
+        bytes memory otherSig = _payoutSig(OWNER2_KEY, seller, other, deadline);
+        vm.prank(seller);
+        vm.expectRevert(Levly.PayoutAlreadyBound.selector);
+        levly.bindPayout(other, deadline, otherSig);
+
+        // The seller key alone cannot change the payout: its own signature is not the owner's.
+        bytes memory sellerSig = _payoutSig(sellerKey, seller, vm.addr(sellerKey), deadline);
+        vm.prank(seller);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.changePayout(seller, seller, deadline, sellerSig, sellerSig);
+        assertEq(levly.payoutOf(seller), owner);
+    }
+
+    function test_payout_changeWithCurrentPayoutSignature() public {
+        address owner = _bind(OWNER_KEY);
+        address owner2 = vm.addr(OWNER2_KEY);
+        uint256 deadline = block.timestamp + 1 hours;
+
+        vm.expectRevert(Levly.PayoutNotBound.selector);
+        levly.changePayout(stranger, owner2, deadline, "", "");
+
+        bytes memory cur = _payoutSig(OWNER_KEY, seller, owner2, deadline);
+        bytes memory nxt = _payoutSig(OWNER2_KEY, seller, owner2, deadline);
+        // Both signatures are required.
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.changePayout(seller, owner2, deadline, nxt, nxt);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.changePayout(seller, owner2, deadline, cur, cur);
+
+        vm.expectEmit(true, true, false, false, address(levly));
+        emit Levly.PayoutBound(seller, owner2);
+        vm.prank(stranger); // anyone may submit the two signatures
+        levly.changePayout(seller, owner2, deadline, cur, nxt);
+        assertEq(levly.payoutOf(seller), owner2);
+        assertEq(levly.payoutNonce(seller), 2);
+
+        // Change back, then the earlier pair cannot be replayed (the nonce moved).
+        bytes memory back1 = _payoutSig(OWNER2_KEY, seller, owner, deadline);
+        bytes memory back2 = _payoutSig(OWNER_KEY, seller, owner, deadline);
+        levly.changePayout(seller, owner, deadline, back1, back2);
+        assertEq(levly.payoutOf(seller), owner);
+        vm.expectRevert(Levly.BadSignature.selector);
+        levly.changePayout(seller, owner2, deadline, cur, nxt);
+
+        // Expired change.
+        vm.warp(deadline + 1);
+        vm.expectRevert(Levly.SignatureExpired.selector);
+        levly.changePayout(seller, owner2, deadline, cur, nxt);
+
+        uint256 j = _buyComplete(b1, 3 * U);
+        _releaseAfter(j);
+        assertEq(usdc.balanceOf(owner), 3 * U);
+        assertEq(usdc.balanceOf(owner2), 0);
+    }
+
+    function test_payout_frozenPayoutIsCredited() public {
+        address owner = _bind(OWNER_KEY);
+        uint256 j = _buyComplete(b1, 4 * U);
+        usdc.setFrozen(owner, true);
+        _releaseAfter(j);
+        assertEq(levly.credit(owner), 4 * U);
+        assertEq(levly.credit(seller), 0);
+        address fresh = makeAddr("fresh");
+        vm.prank(owner);
+        levly.claim(fresh);
+        assertEq(usdc.balanceOf(fresh), 4 * U);
+        assertEq(levly.credit(owner), 0);
+    }
+
+    // ================================================================ v4: failed push refunds
+
+    /// A blocked buyer does not block levelling: its refund is credited, the others are pushed.
+    function test_failedPushRefundIsCreditedAndLevellingSucceeds() public {
+        uint256 j1 = _buyComplete(b1, 10 * U);
+        uint256 j2 = _buyComplete(b2, 10 * U);
+        uint256 j3 = _buyComplete(stranger, 10 * U);
+        usdc.setFrozen(b2, true); // transfer reverts
+        usdc.setSilent(stranger, true); // transfer returns false
+        vm.recordLogs();
+        _post(_qNow(b3, 6 * U));
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(_count(logs, REFUNDED), 3);
+        assertEq(_count(logs, CREDITED), 2);
+        assertEq(usdc.balanceOf(b1), 4 * U);
+        assertEq(levly.credit(b2), 4 * U);
+        assertEq(levly.credit(stranger), 4 * U);
+        assertEq(levly.saleOf(j1).floor, 6 * U);
+        assertEq(levly.saleOf(j2).refunded, 4 * U);
+        assertEq(levly.saleOf(j3).refunded, 4 * U);
+        assertEq(usdc.balanceOf(address(levly)), 18 * U + 8 * U);
+
+        // claim(to) moves a blocked account's credit to another address.
+        address alt = makeAddr("alt");
+        vm.prank(b2);
+        levly.claim(alt);
+        assertEq(usdc.balanceOf(alt), 4 * U);
+        vm.prank(b2);
+        vm.expectRevert(Levly.NothingToClaim.selector);
+        levly.claim(alt);
+    }
+
+    // ================================================================ v4: keeper tip
+
+    bytes32 internal constant KEEPER_PAID = keccak256("KeeperPaid(bytes32,address,uint256)");
+
+    function test_keeperTip_tooEarlyPaysNoTip() public {
+        uint256 j = _buyComplete(b1, 10 * U);
+        vm.warp(uint256(levly.saleOf(j).releaseAt) + levly.KEEPER_DELAY() - 1);
+        vm.recordLogs();
+        vm.prank(stranger);
+        levly.release(_bookId());
+        assertEq(_count(vm.getRecordedLogs(), KEEPER_PAID), 0);
+        assertEq(usdc.balanceOf(stranger), 0);
+        assertEq(usdc.balanceOf(seller), 10 * U);
+    }
+
+    function test_keeperTip_paidLateFromSellerShare() public {
+        uint256 j = _buyComplete(b1, 10 * U);
+        _post(_qNow(b3, 8 * U)); // fee 0.2 accrued
+        vm.warp(uint256(levly.saleOf(j).releaseAt) + levly.KEEPER_DELAY());
+        vm.expectEmit(true, true, false, true, address(levly));
+        emit Levly.KeeperPaid(_bookId(), stranger, 7_800);
+        vm.prank(stranger);
+        levly.release(_bookId());
+        assertEq(usdc.balanceOf(stranger), 7_800); // 0.1% of the 7.8 seller share
+        assertEq(usdc.balanceOf(seller), 7_800_000 - 7_800);
+        assertEq(usdc.balanceOf(b3), 200_000); // finder fee untouched
+        assertEq(usdc.balanceOf(address(levly)), 0);
+    }
+
+    function test_keeperTip_sellerPayoutAndScheduleGetNoTip() public {
+        address owner = _bind(OWNER_KEY);
+        uint256 j1 = _buyComplete(b1, 10 * U);
+        vm.warp(uint256(levly.saleOf(j1).releaseAt) + 1 hours);
+        vm.prank(seller);
+        levly.release(_bookId());
+        assertEq(usdc.balanceOf(owner), 10 * U);
+        assertEq(usdc.balanceOf(seller), 0);
+
+        uint256 j2 = _buyComplete(b1, 10 * U);
+        vm.warp(uint256(levly.saleOf(j2).releaseAt) + 1 hours);
+        vm.prank(owner);
+        levly.release(_bookId());
+        assertEq(usdc.balanceOf(owner), 20 * U);
+
+        // A scheduled release runs with Levly as the caller.
+        uint256 j3 = _buyComplete(b1, 10 * U);
+        vm.warp(uint256(levly.saleOf(j3).releaseAt) + 1 hours);
+        vm.recordLogs();
+        vm.prank(address(levly));
+        levly.release(_bookId());
+        assertEq(_count(vm.getRecordedLogs(), KEEPER_PAID), 0);
+        assertEq(usdc.balanceOf(owner), 30 * U);
+    }
+
+    function test_keeperTip_capPerCall() public {
+        _buyComplete(b1, 100 * U);
+        vm.warp(block.timestamp + 10);
+        uint256 j2 = _buyComplete(b2, 100 * U);
+        // The latest due releaseAt gates the tip: too early for j2's even if j1 is older.
+        vm.warp(uint256(levly.saleOf(j2).releaseAt) + 59);
+        vm.prank(stranger);
+        levly.release(_bookId());
+        assertEq(usdc.balanceOf(stranger), 0);
+        assertEq(usdc.balanceOf(seller), 200 * U);
+
+        // Two sales of 100: 0.1% each would be 0.1 + 0.1; the cap is 0.05 per call.
+        _buyComplete(b1, 100 * U);
+        uint256 j4 = _buyComplete(b2, 100 * U);
+        vm.warp(uint256(levly.saleOf(j4).releaseAt) + 60);
+        vm.prank(stranger);
+        levly.release(_bookId());
+        assertEq(usdc.balanceOf(stranger), TIP_CAP);
+        assertEq(usdc.balanceOf(seller), 400 * U - TIP_CAP);
+        assertEq(usdc.balanceOf(address(levly)), 0);
+    }
+
+    function test_keeperTip_noneWithoutDueSalesOrWithZeroBps() public {
+        // Nothing due: no tip, no event.
+        vm.recordLogs();
+        vm.prank(stranger);
+        levly.release(_bookId());
+        assertEq(_count(vm.getRecordedLogs(), KEEPER_PAID), 0);
+
+        Levly.Config memory c = _cfg(address(0));
+        c.keeperTipBps = 0;
+        levly = new Levly(c);
+        vm.prank(admin);
+        core.setHookWhitelist(address(levly), true);
+        uint256 j = _buyComplete(b1, 10 * U);
+        vm.warp(uint256(levly.saleOf(j).releaseAt) + 1 hours);
+        vm.prank(stranger);
+        levly.release(_bookId());
+        assertEq(usdc.balanceOf(stranger), 0);
+        assertEq(usdc.balanceOf(seller), 10 * U);
+    }
+
+    // ================================================================ v4: schedule margin
+
+    function test_scheduleMargin_lastSaleIsDueWhenScheduledCallRuns() public {
+        MockScheduleService sched = new MockScheduleService();
+        levly = _deployLevly(address(sched));
+        vm.prank(admin);
+        core.setHookWhitelist(address(levly), true);
+        assertEq(levly.SCHEDULE_MARGIN(), MARGIN);
+        assertEq(levly.SCHEDULED_RELEASE_GAS(), SCHED_GAS);
+        _buyComplete(b1, 1 * U);
+        vm.warp(block.timestamp + 30);
+        uint256 j2 = _buyComplete(b2, 2 * U);
+        levly.scheduleRelease(_bookId());
+        uint256 at = sched.lastExpiry();
+        assertEq(at, uint256(levly.saleOf(j2).releaseAt) + MARGIN);
+        // The scheduled call executes at `at` (possibly a few seconds early in consensus time
+        // relative to the block that recorded releaseAt): every sale is due.
+        vm.warp(at);
+        bytes memory data = sched.lastData();
+        vm.prank(address(levly));
+        (bool ok,) = address(levly).call(data);
+        assertTrue(ok);
+        assertEq(usdc.balanceOf(seller), 2 * U); // 1 + 1: the second sale was levelled to the first quote
+        assertEq(uint8(levly.saleOf(j2).status), uint8(Levly.SaleStatus.Released));
+        (Levly.Sale[] memory live,) = levly.getBook(_bookId());
+        assertEq(live.length, 0);
+    }
+
+    // ================================================================ v4: floor visibility
+
+    bytes32 internal constant FLOOR_LOWERED = keccak256("FloorLowered(bytes32,uint256,uint64,uint64)");
+
+    function test_floorLowered_andCurrentFloor() public {
+        (uint256 f, bool found) = levly.currentFloor(_bookId(), _now());
+        assertFalse(found);
+        assertEq(f, 0);
+
+        uint64 t = _now();
+        Levly.Quote memory q = _q(b3, 9 * U, t, t + 60);
+        vm.expectEmit(true, false, false, true, address(levly));
+        emit Levly.FloorLowered(_bookId(), 9 * U, t, t + 60);
+        _post(q);
+
+        // A higher stored point (longer validity, not dominated) does not lower the minimum.
+        vm.recordLogs();
+        _post(_q(b3, 10 * U, t, t + 300));
+        assertEq(_count(vm.getRecordedLogs(), FLOOR_LOWERED), 0);
+        assertEq(_points().length, 2);
+
+        // A lower point does, also through setBudget.
+        vm.warp(t + 100);
+        vm.recordLogs();
+        _open(b1, 7 * U);
+        assertEq(_count(vm.getRecordedLogs(), FLOOR_LOWERED), 1);
+        // A dominated point is not stored and emits nothing.
+        vm.recordLogs();
+        _post(_q(b2, 8 * U, t + 100, t + 150));
+        assertEq(_count(vm.getRecordedLogs(), FLOOR_LOWERED), 0);
+
+        (f, found) = levly.currentFloor(_bookId(), t + 100);
+        assertTrue(found);
+        assertEq(f, 7 * U);
+        (f, found) = levly.currentFloor(_bookId(), t - WINDOW + 10);
+        assertTrue(found);
+        assertEq(f, 9 * U); // the point at 7 starts at t + 100, beyond this sale's range
+        (f, found) = levly.currentFloor(_bookId(), t + 300 + WINDOW + 1);
+        assertFalse(found);
+    }
+
+    // ================================================================ v4: worst-case release gas
+
+    /// forge-config: default.isolate = true
+    function test_gas_release32SalesWith8FindersEach() public {
+        for (uint256 i; i < 32; ++i) {
+            _buy(_buyer(i), 100 * U);
+        }
+        for (uint256 k; k < 8; ++k) {
+            _post(_qNow(_buyer(100 + k), (90 - 10 * k) * U)); // each levels every sale by 10
+        }
+        for (uint256 i; i < 32; ++i) {
+            _submit(i + 1);
+            _settle(i + 1, _buyer(i));
+        }
+        assertEq(levly.findersOf(32).length, 8);
+        vm.warp(uint256(levly.saleOf(32).releaseAt) + 1 hours);
+        vm.prank(stranger);
+        uint256 g0 = gasleft();
+        levly.release(_bookId());
+        uint256 used = g0 - gasleft();
+        console2.log("gas for a keeper release of 32 sales with 8 finders each:", used);
+        assertLt(used, levly.MAX_SCHEDULED_GAS());
+        assertEq(usdc.balanceOf(_buyer(107)), 32 * U);
+        assertEq(usdc.balanceOf(stranger), TIP_CAP);
     }
 }
