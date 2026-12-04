@@ -38,7 +38,7 @@ export const FAQ_COLUMNS: FaqItem[][] = [
     {
       label: "Where is the code?",
       description:
-        P("In the <a class='underline' href='https://github.com/Venkat5599/levly' target='_blank' rel='noopener'>Levly repository on GitHub</a>: contracts, agents, SDK and console. The repository is private for now."),
+        P("In the <a class='underline' href='https://github.com/Venkat5599/levly' target='_blank' rel='noopener'>Levly repository on GitHub</a>: contracts, agents, SDK and console."),
     },
   ],
   [
