@@ -61,7 +61,7 @@ export function MyRefunds({ dep, feeBps }: { dep: Dep; feeBps: number }) {
         ) : !d ? (
           <p className="cs-muted cs-pad">Reading your refunds...</p>
         ) : rows.length === 0 ? (
-          <p className="cs-muted cs-pad">No refunds to this wallet yet. When anyone posts a lower signed price within the window of your purchase, the difference lands here.</p>
+          <p className="cs-muted cs-pad">No refunds to this wallet yet. If the price drops within 15 minutes of your purchase, the difference lands here.</p>
         ) : (
           <>
             <p className="cs-note">{fmt6(total)} test USDC refunded to you in {rows.length} {rows.length === 1 ? "payment" : "payments"}.</p>
@@ -79,9 +79,9 @@ export function MyRefunds({ dep, feeBps }: { dep: Dep; feeBps: number }) {
           </>
         )}
       </div>
-      <h2 className="cs-section-title cs-gap">Trigger refunds: post a lower quote</h2>
+      <h2 className="cs-section-title cs-gap">Post a lower price</h2>
       <div className="cs-board cs-board-flow">
-        <p className="cs-note">Paste a signed quote with a lower price than earlier buyers paid. Posting it refunds all of them in the same transaction.</p>
+        <p className="cs-note">Paste a price the seller signed that is lower than what earlier buyers paid. They are all refunded at once.</p>
         <LowerQuoteForm dep={dep} feeBps={feeBps} onPosted={() => void load()} />
       </div>
     </>
@@ -98,7 +98,7 @@ export function EarnFees({ dep, feeBps }: { dep: Dep; feeBps: number }) {
       <WalletHint />
       <h2 className="cs-section-title">Earn finder fees</h2>
       <div className="cs-board cs-board-flow" data-testid="earn-fees">
-        <p className="cs-note">Got a lower signed price from a seller? Post it: every earlier buyer who paid more is refunded, and you earn {feeBps / 100}% of those refunds from the seller&apos;s share when the sales are paid out.</p>
+        <p className="cs-note">Got a lower price signed by a seller? Post it. Every earlier buyer who paid more is refunded, and you earn {feeBps / 100}% of those refunds.</p>
         <LowerQuoteForm dep={dep} feeBps={feeBps} onPosted={() => void load()} />
       </div>
       <h2 className="cs-section-title cs-gap">Your fees</h2>

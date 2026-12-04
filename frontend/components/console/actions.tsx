@@ -174,7 +174,7 @@ export function LowerQuoteForm({ dep, bookId, chatQuotes = [], feeBps, onPosted,
           ))}
         </div>
       )}
-      <textarea className="cs-input cs-textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a signed quote you received from a seller agent" aria-label="Signed quote" data-testid="postq-text" />
+      <textarea className="cs-input cs-textarea" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a signed price you received from a seller" aria-label="Signed quote" data-testid="postq-text" />
       {info && !info.ok && <p className="cs-error">{info.msg}</p>}
       {info?.ok && info.impact && (
         <div className="cs-checks">
