@@ -344,7 +344,7 @@ export class ShopService {
       product: { ...this.summary(s).product, floorPrice: s.product.floorPrice, style: s.product.style ?? null },
       steps: {
         funding: { amount: formatUnits(BigInt(s.steps.funding.amount), 18), hash: s.steps.funding.hash ?? null, done: !!s.steps.funding.done },
-        directory: { kind: s.steps.ens.kind, txs: s.steps.ens.txs, sellerDone: !!s.steps.ens.sellerDone, productDone: !!s.steps.ens.productDone },
+        directory: { kind: s.steps.ens.kind, txs: s.steps.ens.txs, sellerDone: !!s.steps.ens.sellerDone, productDone: !!s.steps.ens.productDone, agentId: s.steps.ens.agentId ?? null },
       },
       jobs: s.jobs,
       forwards: s.forwards.map((f) => ({ ...f, amount: human(BigInt(f.amount)), amountUnits: f.amount })),

@@ -1,11 +1,17 @@
 // Where a hosted shop is published: ENS on Sepolia (levly-ens api, sends transactions with the
 // levly.eth owner key) or, for local runs, the local directory file read by the buyers.
+//
+// On ENS the shop ends up owned by its owner wallet: the subname is registered to that wallet,
+// the shop resolver is handed over to it (Levly keeps setText(levly.deliverable) and
+// setAddress(2147483944) only), the shop is registered in the ERC-8004 IdentityRegistry on
+// Sepolia (agent NFT moved to the owner wallet) and linked with the ENSIP-25 text record.
 
 import { createPublicClient, getAddress, http, type Address, type Hex, type PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import { localDirectoryWriter } from "levly-sdk";
-import { createSellerShop, labelOwner, publishProduct } from "levly-ens/api";
+import { createSellerShop, labelOwner, publishProduct, REGISTER_AGENT_TITLE } from "levly-ens/api";
+import { agentIdFromTx } from "levly-ens/identity";
 import type { ShopRecord, ShopStore } from "./store";
 
 export type PublishInput = { shop: ShopRecord; levly: Address; context: string; store: ShopStore };
@@ -46,7 +52,15 @@ export function localRegistrar(path: string, parentLabel = "levly", now: () => n
 }
 
 /** ENS on Sepolia through the levly-ens api. Every transaction hash is persisted as soon as it is sent. */
-export function ensRegistrar(o: { ownerKey: Hex; rpcUrl: string; parentLabel: string; client?: PublicClient }): Registrar {
+export function ensRegistrar(o: {
+  ownerKey: Hex;
+  rpcUrl: string;
+  parentLabel: string;
+  client?: PublicClient;
+  /** Hand the name to the owner wallet and register in ERC-8004 with ENSIP-25 (default true). */
+  ownerRooted?: boolean;
+}): Registrar {
+  const ownerRooted = o.ownerRooted ?? true;
   const client = o.client ?? (createPublicClient({ chain: sepolia, transport: http(o.rpcUrl, { timeout: 60_000 }) }) as PublicClient);
   const owner = privateKeyToAccount(o.ownerKey);
   const markMined = (store: ShopStore, label: string, hashes: Hex[]) =>
@@ -66,12 +80,28 @@ export function ensRegistrar(o: { ownerKey: Hex; rpcUrl: string; parentLabel: st
       if (pending.length) markMined(store, label, pending);
       const onSent = (title: string, hash: Hex) => void store.update(label, (s) => void s.steps.ens.txs.push({ title, hash, status: "sent" }));
       if (!store.get(label)!.steps.ens.sellerDone) {
+        // An ERC-8004 registration sent before a restart: reuse its agentId (never register twice).
+        let agentId = store.get(label)!.steps.ens.agentId ? BigInt(store.get(label)!.steps.ens.agentId!) : null;
+        const regTx = store.get(label)!.steps.ens.txs.find((t) => t.title.startsWith(REGISTER_AGENT_TITLE));
+        if (agentId === null && regTx) {
+          agentId = await agentIdFromTx(client, regTx.hash);
+          store.update(label, (s) => void (s.steps.ens.agentId = agentId!.toString()));
+        }
         const r = await createSellerShop({
           client,
           ensOwner: owner,
           rpcUrl: o.rpcUrl,
           onSent,
           records: { parentLabel: o.parentLabel, label, agent: shop.agent.address, levly: getAddress(levly), endpoint: shop.endpoint, context, ownerWallet: shop.ownerWallet },
+          ...(ownerRooted
+            ? {
+                ownerWallet: shop.ownerWallet,
+                register8004: true,
+                agentId,
+                productSlug: shop.product.slug,
+                onAgentId: (id: bigint) => void store.update(label, (s) => void (s.steps.ens.agentId = id.toString())),
+              }
+            : {}),
         });
         markMined(store, label, r.txs.map((t) => t.hash));
         store.update(label, (s) => void (s.steps.ens.sellerDone = true));

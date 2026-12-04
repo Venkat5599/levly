@@ -66,7 +66,14 @@ export type ShopRecord = {
   };
   steps: {
     funding: { amount: string; hash?: Hex; done?: boolean };
-    ens: { kind: "ens" | "local"; txs: EnsTx[]; sellerDone?: boolean; productDone?: boolean };
+    ens: {
+      kind: "ens" | "local";
+      txs: EnsTx[];
+      sellerDone?: boolean;
+      productDone?: boolean;
+      /** ERC-8004 agentId of the shop (IdentityRegistry on Sepolia), decimal. */
+      agentId?: string;
+    };
   };
   jobs: { jobId: string; submitTx: Hex; at: number }[];
   forwards: ForwardRecord[];
