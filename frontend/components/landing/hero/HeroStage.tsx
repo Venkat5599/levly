@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/landing/bind";
 import HeroExample from "./HeroExample";
 
-// The hero tabs step through the worked example (Quote, Hold, Level). Each act runs for
-// ACT_MS; the progress bar tracks the whole cycle and clicking a tab jumps to that act.
+// The hero tabs step through the three moves of the recorded run (see HeroExample). Each act
+// runs for ACT_MS; the progress bar tracks the whole cycle and clicking a tab jumps to that act.
 const ACT_MS = 5200;
 const TABS = [
-  { title: "Quote", text: ["Every price is an EIP-712", "signed quote for one deliverable."], icon: "quote" },
-  { title: "Hold", text: ["The seller's share waits in Levly", "until the sale's release time."], icon: "hold" },
-  { title: "Level", text: ["A lower signed price refunds", "every buyer within 15 minutes."], icon: "level" },
+  { title: "A lower quote", text: ["Buyer 2's signed 7 refunds", "buyer 1 two, in one transaction."], icon: "quote" },
+  { title: "Lower again", text: ["Buyer 3's quotes at 6 and 5", "refund buyers 1 and 2 one more each."], icon: "level" },
+  { title: "Release", text: ["Everyone nets 5. The seller is", "paid only after the window."], icon: "hold" },
 ] as const;
 
 function TabIcon({ name }: { name: string }) {
@@ -61,9 +61,9 @@ export default function HeroStage() {
                 <div className={cx("hero-tabs-item-icon after:transition after:overlay sm:mb-16 w-full sm:w-max mx-auto py-10 sm:py-6 px-18 relative before:inside-border before:border-white/8 rounded-full", !on && "after:opacity-0 sm-max:before:opacity-0")}>
                   <div className={cx("transition", !on && "opacity-64 group-hover:opacity-90")}><TabIcon name={t.icon} /></div>
                 </div>
-                <div className={cx("transition", !on && "opacity-60 group-hover:opacity-90")}>
-                  <div className="mb-4 text-label-normal text-body-dark-label sm-max:hidden">{t.title}</div>
-                  <div className="text-body-dark-muted text-14/22 md-max:hidden">
+                <div>
+                  <div className={cx("mb-4 text-label-normal text-body-dark-label sm-max:hidden lv-tab-title", on && "lv-tab-title-on")}>{t.title}</div>
+                  <div className="text-body-dark-muted text-14/22 md-max:hidden lv-tab-text">
                     {t.text[0]}
                     <br />
                     {t.text[1]}
@@ -77,7 +77,7 @@ export default function HeroStage() {
       <div className="p-12 mb-24 sm:hidden text-center relative">
         <div className="inset-y-23 inset-x-16 absolute border-x border-white/8 pointer-events-none"></div>
         <div className="mb-4 text-label-normal text-body-dark-label">{TABS[act].title}</div>
-        <div className="text-body-dark-muted text-14/22">{TABS[act].text.join(" ")}</div>
+        <div className="text-body-dark-muted text-14/22 lv-tab-text">{TABS[act].text.join(" ")}</div>
       </div>
       <div className="hero-tabs-progress w-full h-1 relative bg-white/10 mb-32 max-w-[calc(100%-64px)] mx-auto">
         <div ref={bar} className="overlay bg-white/90 hero-tabs-progress-bar w-0"></div>

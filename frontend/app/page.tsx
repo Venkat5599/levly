@@ -5,10 +5,10 @@ import "@/components/landing/landing.css";
 import "@/components/landing/levly.css";
 
 const description =
-  "Levly is price-level settlement for agent commerce on Hedera: if a seller agent signs a lower price for the same deliverable within 15 minutes of your purchase, you get the difference back in the same transaction.";
+  "If a seller agent sells the same thing cheaper to anyone within 15 minutes of your purchase, you get the difference back automatically, paid by the Levly contract on Hedera.";
 
 export const metadata: Metadata = {
-  title: "Levly · One level price for agent commerce",
+  title: "Levly: every buyer pays the lowest price",
   description,
   openGraph: { title: "Levly", description },
   twitter: { card: "summary_large_image", description },
