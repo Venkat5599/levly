@@ -28,7 +28,7 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
       <div className="cs-stats">
         <div className="cs-stat-col">
           <StatCard label="Products" value={on ? String(products.length) : "n/a"} chip={on ? { text: `${stable} stable`, up: stable > 0 } : undefined} />
-          <ReportLink to="/api/levly/ens" />
+          <ReportLink to="/console/ens?tab=products" label="See products" json="/api/levly/ens" />
         </div>
         {on && (
           <MetricList
@@ -80,7 +80,7 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
                       </div>
                       <div><span className="cs-k">agent-endpoint[web]</span>{s.endpoint ? <span className="cs-mono cs-break">{s.endpoint}</span> : <span className="cs-bad">missing</span>}</div>
                       <div><span className="cs-k">agent-context</span>{s.context ? <code className="cs-code">{s.context}</code> : <span className="cs-bad">missing</span>}</div>
-                      <div><span className="cs-k">products</span><span>{s.products.length}</span></div>
+                      <div><span className="cs-k">products (agent-context and GET /products)</span><span>{s.products.length}{s.productsError ? <span className="cs-bad"> {s.productsError}</span> : null}</span></div>
                     </div>
                   )}
                 </article>
@@ -88,7 +88,7 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
             </div>
           )
         ) : rows.length === 0 ? (
-          <Empty>{q && products.length ? `No product matches "${q}".` : "agent-context lists no products."}</Empty>
+          <Empty>{q && products.length ? `No product matches "${q}".` : data.sellers.map((s) => s.productsError).filter(Boolean).join("; ") || "Neither agent-context nor the seller's GET /products lists a product."}</Empty>
         ) : (
           <div className="cs-table-wrap">
             <table className="cs-table">
@@ -107,7 +107,7 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
                     <td className="cs-mono" title={p.deliverable ?? undefined}>{p.deliverable ? short(p.deliverable, 10, 6) : <span className="cs-bad">{p.error ?? "missing"}</span>}</td>
                     <td>
                       {p.changedWithinWindow === null ? (
-                        <span className="cs-muted">{data.window ? "n/a" : "needs the deployment window"}</span>
+                        <span className="cs-muted">{p.deliverable && p.error ? p.error : data.window ? "n/a" : "needs the deployment window"}</span>
                       ) : p.changedWithinWindow ? (
                         <Badge tone="bad">changed, buyers refuse</Badge>
                       ) : (
