@@ -31,7 +31,7 @@ type AgentState = {
 };
 
 const STYLES = ["polite but firm", "friendly haggler", "tough negotiator", "in a hurry, will pay a fair price"];
-const EMPTY = (shop: string): AgentState => ({ pk: null, shop, budget: "5", style: STYLES[0]!, gas: "3", transcript: [], log: [], jobId: null, done: null });
+const EMPTY = (shop: string): AgentState => ({ pk: null, shop, budget: "5", style: STYLES[0]!, gas: "10", transcript: [], log: [], jobId: null, done: null });
 const MAX_TURNS = 5;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
