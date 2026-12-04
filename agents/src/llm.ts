@@ -65,7 +65,7 @@ export function parseJsonReply(text: string): unknown {
 
 export class Llm {
   calls = 0;
-  readonly transcript: { request: ChatMessage[]; reply: string; paymentTx?: Hex }[] = [];
+  readonly transcript: { request: ChatMessage[]; reply: string; paymentTx?: Hex; model?: string }[] = [];
 
   constructor(
     readonly model: string,
@@ -73,6 +73,7 @@ export class Llm {
     private readonly apiKey: string | undefined,
     private readonly payer?: Payer,
     private readonly fetchFn: FetchFn = fetch,
+    readonly fallbackModel?: string,
   ) {}
 
   /** One chat completion at temperature 0; returns the assistant text.
@@ -82,8 +83,11 @@ export class Llm {
     const attempts = 8;
     let lastErr: Error | undefined;
     for (let i = 0; i < attempts; i++) {
+      // After two failed tries on the primary model, alternate with the fallback model (if set):
+      // the router's outages are per model name, so another free model usually answers.
+      const model = this.fallbackModel && i >= 2 && i % 2 === 0 ? this.fallbackModel : this.model;
       try {
-        return await this.chatOnce(messages);
+        return await this.chatOnce(messages, model);
       } catch (err) {
         lastErr = err as Error;
         const m = /model call failed with (\d+)/.exec(lastErr.message);
@@ -96,8 +100,8 @@ export class Llm {
     throw lastErr!;
   }
 
-  private async chatOnce(messages: ChatMessage[]): Promise<string> {
-    const body = JSON.stringify({ model: this.model, messages, temperature: 0 });
+  private async chatOnce(messages: ChatMessage[], model = this.model): Promise<string> {
+    const body = JSON.stringify({ model, messages, temperature: 0 });
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
     let paymentTx: Hex | undefined;
@@ -113,7 +117,7 @@ export class Llm {
     const json = JSON.parse(text) as { choices?: { message?: { content?: string } }[] };
     const content = json.choices?.[0]?.message?.content;
     if (typeof content !== "string") throw new Error("model reply has no message content");
-    this.transcript.push({ request: messages, reply: content, paymentTx });
+    this.transcript.push({ request: messages, reply: content, paymentTx, model });
     return content;
   }
 
@@ -139,7 +143,7 @@ export async function llmFromEnv(env: Env, signer?: Signer, expectedToken?: Addr
   if (cfg.viaGateway) {
     if (!signer) throw new Error("LLM_VIA_GATEWAY=1 needs an agent account to pay the gateway");
     const payer = await gatewayPayer(signer, cfg.gatewayUrl!, expectedToken);
-    return new Llm(cfg.model, `${cfg.gatewayUrl}/v1/chat/completions`, undefined, payer);
+    return new Llm(cfg.model, `${cfg.gatewayUrl}/v1/chat/completions`, undefined, payer, fetch, env.LLM_FALLBACK_MODEL || undefined);
   }
-  return new Llm(cfg.model, `${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`, cfg.apiKey);
+  return new Llm(cfg.model, `${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`, cfg.apiKey, undefined, fetch, env.LLM_FALLBACK_MODEL || undefined);
 }
