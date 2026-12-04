@@ -19,6 +19,8 @@ Run from `agents/` (after `bun install` at the repository root).
 | `bun run buyer -- --persona 1 [--product report] [--mode on-unaware]` | One purchase by persona 1 with `BUYER_PRIVATE_KEYS[0]`; prints the record as JSON |
 | `bun run experiment prepare [--trials 3]` | Writes `products/report-<mode>-<trial>.md`, publishes each `levly.deliverable` (ENS via `ens/product.ts`, or the local directory), waits `WINDOW` |
 | `bun run experiment [--trials 3] [--modes off,on-unaware,on-aware]` | Runs personas 1-3 per (mode, trial), writes `results/experiment-<iso>.json` |
+| `bun --env-file=../.env src/choice-experiment.ts [--conditions C0,C1,C2,C3] [--trials 20] [--models a,b] [--seed S] [--dry]` | Choice test from `docs/CHOICE_TEST_PLAN.md`: protected vs unprotected shop, writes `results/choice-<iso>.json` |
+| `bun --env-file=../.env src/choice-buy.ts <results/choice-*.json> --count K` | Real purchases for K trials of a choice results file (default 0: buys nothing) |
 | `bun test` | Unit tests and the local end-to-end |
 | `bun run e2e:local` | Local end-to-end only |
 | `bun run typecheck` | `tsc --noEmit` |
