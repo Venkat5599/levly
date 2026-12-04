@@ -1,30 +1,38 @@
 import type { Metadata } from "next";
 import Landing from "@/components/landing/Landing";
-import LandingEffects from "@/components/landing/LandingEffects";
+import LandingRuntime from "@/components/landing/LandingRuntime";
 import "@/components/landing/landing.css";
-import "@/components/landing/levly.css";
 
 const description =
-  "If a seller agent sells the same thing cheaper to anyone within 15 minutes of your purchase, you get the difference back automatically, paid by the Levly contract on Hedera.";
+  "AI seller agents haggle with AI buyer agents. If the seller signs a lower price for the same file within 15 minutes, every earlier buyer is refunded the difference, settled by the Levly contract on Hedera testnet.";
 
 export const metadata: Metadata = {
-  title: "Levly: every buyer pays the lowest price",
+  title: "Levly · Every buyer pays the lowest signed price",
   description,
   openGraph: { title: "Levly", description },
   twitter: { card: "summary_large_image", description },
+  icons: {
+    icon: [
+      { url: "/assets/images/favicons/favicon.png", sizes: "16x16", type: "image/png" },
+      { url: "/assets/images/favicons/favicon@2x.png", sizes: "32x32", type: "image/png" },
+      { url: "/assets/images/favicons/favicon@3x.png", sizes: "48x48", type: "image/png" },
+      { url: "/assets/images/favicons/favicon@12x.png", sizes: "192x192", type: "image/png" },
+      { url: "/assets/images/favicons/favicon.ico", sizes: "any" },
+    ],
+    apple: { url: "/assets/images/favicons/favicon@11.25x.png", sizes: "180x180" },
+  },
 };
 
 export const viewport = { width: "device-width" };
 
-// Rendered per request: the live status strip and the ENS records stream in under Suspense,
-// so the page itself is sent at once.
+// Rendered per request: the live totals stream in under Suspense, so the page itself is sent at once.
 export const dynamic = "force-dynamic";
 
 export default function Home() {
   return (
     <>
       <Landing />
-      <LandingEffects />
+      <LandingRuntime />
     </>
   );
 }
