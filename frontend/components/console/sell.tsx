@@ -344,6 +344,9 @@ export function SellForm({ windowMinutes }: { windowMinutes: number }) {
           <li><b>Opening is free for you.</b> Levly pays the test HBAR that sets up the agent and the name. The shop opens about {windowMinutes} minutes after its records are written.</li>
           <li><b>You get paid in your wallet.</b> {CUSTODY_PLAIN}</li>
         </ol>
+        <p className="cs-note">
+          <b>Why opt in:</b> when AI buyer agents were offered the same report at the same price from a protected and an unprotected shop, they chose the protected shop 40 times out of 40. It costs a seller who keeps one price nothing. Buyers did not pay extra for it, so price the same as everyone else.
+        </p>
       </aside>
     </div>
   );
