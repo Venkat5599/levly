@@ -35,6 +35,7 @@ import { fixedPolicy, isMode, llmPolicy, type Mode, type PricingPolicy, type Tur
 import { Catalog, type Product, type ProductSource } from "./products";
 import { Watcher } from "./watcher";
 import { agentCard as buildAgentCard } from "levly-ens/identity";
+import { startHcsListener } from "../hcs/start";
 
 export const MAX_BUYER_MESSAGES = 6;
 export const QUOTE_LIFETIME = 300;
@@ -532,6 +533,15 @@ export async function startSeller(env: Env = process.env) {
     return s ? shopAgentCard(s, agentIds.get(label)) : undefined;
   };
   const hub = createSellerHub({ main: app.handler, shops, agentCard });
+  // HCS-10: other Hedera agents can open a connection to a seller's inbound topic and haggle.
+  startHcsListener({
+    info,
+    mirrorUrl: cfg.chain.mirrorUrl,
+    main: { name: cfg.ensName, key: cfg.key, handler: app.handler },
+    shops,
+    keySecret: shopCfg?.keySecret,
+    env,
+  });
   const server = Bun.serve({ port: cfg.port, maxRequestBodySize: 2_000_000, fetch: (req, srv) => hub(req, srv.requestIP(req)?.address ?? "") });
   console.log(
     `[seller] ${cfg.ensName} (${signer.account.address}) on :${server.port}, chain ${info.chainId}, Levly ${info.levly}, policy ${policy.name}, ${catalog.all().length} products, hosted shops ${shops ? `on (${shops.store.all().length})` : "off"}`,
