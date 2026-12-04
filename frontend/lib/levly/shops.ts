@@ -50,7 +50,7 @@ export type ShopDetail = ShopSummary & {
   product: ShopSummary["product"] & { floorPrice: string; style: string | null };
   steps: {
     funding: { amount: string; hash: Hex | null; done: boolean };
-    directory: { kind: string; txs: { title: string; hash: Hex; status: "sent" | "mined" }[]; sellerDone: boolean; productDone: boolean };
+    directory: { kind: string; txs: { title: string; hash: Hex; status: "sent" | "mined" }[]; sellerDone: boolean; productDone: boolean; agentId?: string | null };
   };
   jobs: { jobId: string; submitTx: Hex; at: number }[];
   forwards: ShopForward[];

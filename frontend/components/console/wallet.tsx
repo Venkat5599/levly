@@ -2,12 +2,13 @@
 // Wallet context (one provider for the whole console, mounted in the console layout), the
 // wallet button of the top bar and the transaction widgets of the Buy, Prove and book pages.
 // Every amount shown comes from a chain read or a decoded receipt.
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { formatUnits, getAddress, type Address, type Hex } from "viem";
 import { mockUsdcAbi } from "levly-sdk/src/abi";
 import { eventLabel, fieldLabel } from "@/lib/levly/format";
 import { usePopover } from "./popover";
-import { accountUrl, chainTime, ensureHedera, explainError, hederaTestnet, injected, publicClient, sendTx, txUrl, type ContractWrite, type DecodedEvent, type Eip1193, type Sent } from "@/lib/levly/wallet";
+import { accountUrl, chainTime, ensureHedera, explainError, hederaTestnet, injected, publicClient, sendTx, sendValueTx, txUrl, walletClient, type ContractWrite, type DecodedEvent, type Eip1193, type Sent } from "@/lib/levly/wallet";
 
 export const fmt6 = (v: bigint | string | null | undefined) => {
   if (v == null || v === "") return "n/a";
@@ -29,7 +30,10 @@ type WalletCtx = {
   switchChain(): Promise<void>;
   refresh(): Promise<void>;
   send(call: ContractWrite, onHash?: (h: Hex) => void): Promise<Sent>;
+  sendValue(to: Address, value: bigint, onHash?: (h: Hex) => void): Promise<Sent>;
   signMessage(message: string): Promise<Hex>;
+  /** EIP-712 signature (eth_signTypedData_v4) of the connected account. */
+  signTypedData(typed: { domain: Record<string, unknown>; types: Record<string, readonly { name: string; type: string }[]>; primaryType: string; message: Record<string, unknown> }): Promise<Hex>;
 };
 
 const Ctx = createContext<WalletCtx | null>(null);
@@ -124,6 +128,24 @@ export function WalletProvider({ token, children }: { token: Address | null; chi
     [provider, account, refresh],
   );
 
+  const sendValue = useCallback(
+    async (to: Address, value: bigint, onHash?: (h: Hex) => void) => {
+      if (!provider || !account) throw new Error("Connect a wallet first.");
+      const r = await sendValueTx(provider, account, to, value, onHash);
+      void refresh();
+      return r;
+    },
+    [provider, account, refresh],
+  );
+
+  const signTypedData = useCallback<WalletCtx["signTypedData"]>(
+    async (typed) => {
+      if (!provider || !account) throw new Error("Connect a wallet first.");
+      return walletClient(provider, account).signTypedData({ account, ...(typed as object) } as never);
+    },
+    [provider, account],
+  );
+
   const signMessage = useCallback(
     async (message: string) => {
       if (!provider || !account) throw new Error("Connect a wallet first.");
@@ -133,12 +155,13 @@ export function WalletProvider({ token, children }: { token: Address | null; chi
   );
 
   const value = useMemo<WalletCtx>(
-    () => ({ provider, account, chainId, onHedera: chainId === hederaTestnet.id, hbar, usdc, token, error, connect, switchChain, refresh, send, signMessage }),
-    [provider, account, chainId, hbar, usdc, token, error, connect, switchChain, refresh, send, signMessage],
+    () => ({ provider, account, chainId, onHedera: chainId === hederaTestnet.id, hbar, usdc, token, error, connect, switchChain, refresh, send, sendValue, signMessage, signTypedData }),
+    [provider, account, chainId, hbar, usdc, token, error, connect, switchChain, refresh, send, sendValue, signMessage, signTypedData],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+const SEPOLIA_ID = 11155111;
 const hbarText = (v: bigint | null) => (v == null ? "n/a" : Number(formatUnits(v, 18)).toFixed(2));
 
 /**
@@ -150,6 +173,9 @@ export function WalletButton() {
   const w = useWallet();
   const mint = useRun();
   const pop = usePopover();
+  const path = usePathname() ?? "";
+  const ensPage = path.startsWith("/console/ens");
+  const onSepolia = w.chainId === SEPOLIA_ID;
   if (!w.account) {
     return (
       <div className="cs-wb" data-testid="wallet-bar" ref={pop.root}>
@@ -160,8 +186,12 @@ export function WalletButton() {
   }
   return (
     <div className="cs-wb" data-testid="wallet-bar" ref={pop.root}>
-      {w.onHedera ? (
+      {ensPage && onSepolia ? (
+        <span className="cs-wb-net" title="Sepolia, chain 11155111"><i aria-hidden="true"></i>Sepolia</span>
+      ) : w.onHedera ? (
         <span className="cs-wb-net" title="Hedera testnet, chain 296"><i aria-hidden="true"></i>Hedera testnet</span>
+      ) : ensPage ? (
+        <span className="cs-wb-net cs-wb-net-bad" title={w.chainId ? `Wallet is on chain ${w.chainId}` : "Wallet is on another network"}><i aria-hidden="true"></i>Other network</span>
       ) : (
         <button type="button" className="cs-wb-net cs-wb-net-bad" onClick={() => void w.switchChain()} title={w.chainId ? `Wallet is on chain ${w.chainId}` : "Wallet is on another network"}>
           <i aria-hidden="true"></i>Switch to Hedera

@@ -15,6 +15,7 @@ import {
   type Abi,
   type Address,
   type Hex,
+  type LocalAccount,
   type PublicClient,
   type TransactionReceipt,
 } from "viem";
@@ -146,6 +147,40 @@ export async function sendTx(p: Eip1193, account: Address, call: ContractWrite, 
   const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
   if (receipt.status !== "success") throw new Error(`${call.functionName} reverted on chain in ${hash}`);
   return { hash, receipt, events: decodeReceipt(receipt) };
+}
+
+/** Plain HBAR transfer from the injected wallet. Hedera takes whole tinybars (10^10 weibar). */
+export async function sendValueTx(p: Eip1193, account: Address, to: Address, value: bigint, onHash?: (h: Hex) => void): Promise<Sent> {
+  await ensureHedera(p);
+  const v = (value / 10_000_000_000n) * 10_000_000_000n;
+  const hash = await walletClient(p, account).sendTransaction({ account, chain: hederaTestnet, to, value: v });
+  onHash?.(hash);
+  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
+  if (receipt.status !== "success") throw new Error(`transfer reverted on chain in ${hash}`);
+  return { hash, receipt, events: decodeReceipt(receipt) };
+}
+
+/** A key held in this browser tab (the buyer agent's session key): simulate, sign locally, send, wait. */
+export async function sendLocalTx(account: LocalAccount, call: ContractWrite, onHash?: (h: Hex) => void): Promise<Sent> {
+  const { request } = await publicClient.simulateContract({ ...call, account } as never);
+  const wc = createWalletClient({ chain: hederaTestnet, transport: http(HEDERA_RPC, { timeout: 30_000, retryCount: 2 }), account });
+  const hash = await wc.writeContract(request as never);
+  onHash?.(hash);
+  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
+  if (receipt.status !== "success") throw new Error(`${call.functionName} reverted on chain in ${hash}`);
+  return { hash, receipt, events: decodeReceipt(receipt) };
+}
+
+/** Sends almost all HBAR of a local key to `to`, keeping the gas of this transfer. */
+export async function sweepHbar(account: LocalAccount, to: Address): Promise<Sent | null> {
+  const [bal, gasPrice] = await Promise.all([publicClient.getBalance({ address: account.address }), publicClient.getGasPrice()]);
+  const fee = gasPrice * 30_000n * 2n;
+  const value = ((bal - fee) / 10_000_000_000n) * 10_000_000_000n;
+  if (value <= 0n) return null;
+  const wc = createWalletClient({ chain: hederaTestnet, transport: http(HEDERA_RPC, { timeout: 30_000, retryCount: 2 }), account });
+  const hash = await wc.sendTransaction({ to, value, gas: 30_000n, gasPrice });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
+  return { hash, receipt, events: [] };
 }
 
 export async function chainTime(): Promise<number> {
