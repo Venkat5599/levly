@@ -85,6 +85,43 @@ export function localDirectory(path: string): Directory {
   };
 }
 
+/** Writes the local directory file (local runs only; the hosted shop service uses it in place of ENS). */
+export type LocalDirectoryWriter = {
+  read(): LocalDirectoryFile;
+  setSeller(name: string, seller: { endpoint: string; signer: Address; levly: Address; context?: string | null }): void;
+  /** `updatedAt` (unix seconds) starts the buyers' freshness window; defaults to now. */
+  setProduct(name: string, deliverable: Hex, updatedAt?: number): void;
+};
+
+/**
+ * Writer for the JSON file read by `localDirectory`. Creates the file when missing; every
+ * change is a read-modify-write followed by an atomic rename.
+ */
+export function localDirectoryWriter(path: string): LocalDirectoryWriter {
+  const fs = process.getBuiltinModule("node:fs") as typeof import("node:fs");
+  const nodePath = process.getBuiltinModule("node:path") as typeof import("node:path");
+  const read = (): LocalDirectoryFile => (fs.existsSync(path) ? readJson(path) : { sellers: {}, products: {} });
+  const write = (f: LocalDirectoryFile) => {
+    fs.mkdirSync(nodePath.dirname(path), { recursive: true });
+    const tmp = `${path}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(f, null, 2));
+    fs.renameSync(tmp, path);
+  };
+  return {
+    read,
+    setSeller(name, s) {
+      const f = read();
+      f.sellers[name] = { endpoint: s.endpoint, signer: getAddress(s.signer), levly: getAddress(s.levly), context: s.context ?? null };
+      write(f);
+    },
+    setProduct(name, deliverable, updatedAt = Math.floor(Date.now() / 1000)) {
+      const f = read();
+      f.products[name] = { deliverable: parseDeliverable(deliverable), updatedAt };
+      write(f);
+    },
+  };
+}
+
 /**
  * Picks the directory from the LEVLY_DIRECTORY setting: `local:<path>` gives `localDirectory`;
  * anything else (or unset) gives `ensDirectory`, which needs a Sepolia client.

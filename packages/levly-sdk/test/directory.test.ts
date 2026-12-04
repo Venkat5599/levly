@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { directoryFromEnv, localDirectory } from "../src/directory";
+import { directoryFromEnv, localDirectory, localDirectoryWriter } from "../src/directory";
 import { loadDeployment, parseDeployment } from "../src/deployments";
 
 const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "levly-sdk-test-"));
@@ -92,5 +92,25 @@ describe("loadDeployment", () => {
     writeFileSync(join(dir, "contracts", "deployments", "5.json"), JSON.stringify(dep));
     expect(() => loadDeployment(5, dir)).toThrow(/does not match/);
     expect(() => parseDeployment({ ...dep, params: { ...dep.params, postGrace: undefined } })).toThrow(/postGrace/);
+  });
+});
+
+describe("localDirectoryWriter", () => {
+  test("creates the file, writes sellers and products that localDirectory reads back", async () => {
+    const path = join(dir, "nested", "written.json");
+    const w = localDirectoryWriter(path);
+    expect(w.read()).toEqual({ sellers: {}, products: {} });
+    w.setSeller("shop.levly.eth", {
+      endpoint: "http://127.0.0.1:9000/s/shop",
+      signer: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+      levly: "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+    });
+    w.setProduct("guide.shop.levly.eth", deliverable.toUpperCase().replace("0X", "0x") as `0x${string}`, now - 5);
+    const d = localDirectory(path);
+    expect((await d.seller("shop.levly.eth")).signer).toBe("0x70997970C51812dc3A010C7d01b50e0d17dc79C8");
+    expect((await d.product("guide.shop.levly.eth")).deliverable).toBe(deliverable);
+    expect(await d.deliverableChangedSince("guide.shop.levly.eth", 60)).toBe(true);
+    expect(await d.deliverableChangedSince("guide.shop.levly.eth", 2)).toBe(false);
+    expect(() => w.setProduct("bad.shop.levly.eth", "0x1234")).toThrow();
   });
 });
