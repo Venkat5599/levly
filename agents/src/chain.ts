@@ -5,6 +5,7 @@
 import {
   createPublicClient,
   createWalletClient,
+  decodeErrorResult,
   decodeEventLog,
   defineChain,
   getAddress,
@@ -149,13 +150,49 @@ export async function chainNow(client: PublicClient): Promise<number> {
 }
 
 /**
- * A timestamp safe to use as `issuedAt`: never ahead of chain time. When the wall clock is
- * ahead of the last block it lags the wall clock by a few seconds to absorb consensus delay.
+ * Seconds `issuedAt` is set behind the latest block. Levly reverts with QuoteNotActive when
+ * `issuedAt > block.timestamp`, and a buyer simulates `postQuote` with `eth_call` at its own
+ * RPC's latest block, which on Hedera lags the wall clock by 4 to 8 seconds and can differ
+ * between relay instances by a block or two.
  */
+export const ISSUED_AT_SLACK = 10;
+
+/** `issuedAt` for a quote signed when the latest block has timestamp `latest`. Ignores the wall clock. */
+export function issuedAtFor(latest: number, slack = ISSUED_AT_SLACK): number {
+  return Math.max(0, latest - slack);
+}
+
+/** A timestamp safe to use as `issuedAt`: `ISSUED_AT_SLACK` seconds behind the latest block. */
 export async function safeIssuedAt(client: PublicClient): Promise<number> {
-  const chain = await chainNow(client);
-  const wall = Math.floor(Date.now() / 1000);
-  return chain >= wall ? chain : Math.max(chain, wall - 5);
+  return issuedAtFor(await chainNow(client));
+}
+
+/** Waits until the latest block's timestamp is at least `ts` (polling), or the timeout passes. */
+export async function waitForChainTime(client: PublicClient, ts: number, opts: { pollMs?: number; timeoutMs?: number } = {}): Promise<boolean> {
+  const deadline = Date.now() + (opts.timeoutMs ?? 30_000);
+  for (;;) {
+    if ((await chainNow(client)) >= ts) return true;
+    if (Date.now() > deadline) return false;
+    await new Promise((r) => setTimeout(r, opts.pollMs ?? 1000));
+  }
+}
+
+/** Custom error name of a viem contract error (walks the cause chain), or null. */
+export function revertName(err: unknown, abi: Abi): string | null {
+  let e: unknown = err;
+  for (let i = 0; e && i < 10; i++) {
+    const x = e as { data?: unknown; cause?: unknown };
+    if (x.data && typeof x.data === "object" && typeof (x.data as { errorName?: unknown }).errorName === "string") return (x.data as { errorName: string }).errorName;
+    if (typeof x.data === "string" && x.data.startsWith("0x") && x.data.length >= 10) {
+      try {
+        return decodeErrorResult({ abi, data: x.data as Hex }).errorName;
+      } catch {
+        // not an error of this abi
+      }
+    }
+    e = x.cause;
+  }
+  return null;
 }
 
 /** Incremental source of Levly events. */
