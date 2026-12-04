@@ -157,7 +157,10 @@ buyer has to rotate a record that buyers watch, with a key that is not online.
 | Program | File | Role |
 | --- | --- | --- |
 | Seller | `agents/src/seller/server.ts` | Seller protocol over HTTP: `/offer`, `/negotiate`, `/quote`, `/jobs`, `/deliverables`, `/direct` |
-| Seller watcher | `agents/src/seller/watcher.ts` | Polls the mirror node every 5 s, calls `submit` for funded jobs, `release` every 30 s for due books |
+| Seller watcher | `agents/src/seller/watcher.ts` | Polls the mirror node every 5 s, calls `submit` for funded jobs, books a scheduled release per book, and calls `release` itself when no schedule covers a due book |
+| Shop service | `agents/src/shops/` | Hosted shops: `POST /shops` (owner-signed), the setup steps (agent key, ENS name, product record, ERC-8004, HCS-10), one seller runtime per shop, `POST /shops/:label/payout` |
+| HCS-10 listener | `agents/src/hcs/` | Watches every shop's inbound topic, accepts connections, bridges messages to the shop's seller model and answers with signed quotes |
+| Payout binding | `agents/src/bind-payout.ts` | Binds the main seller's payouts to its owner wallet |
 | Buyer | `agents/src/buyer/run.ts` | Resolves ENS, negotiates, checks quotes, posts them, buys, verifies the bytes, settles or rejects |
 | Gateway | `agents/src/gateway/server.ts` | OpenAI-compatible `/v1/chat/completions` that charges 0.01 test USDC per call |
 | Model client | `agents/src/llm.ts` | Pays the gateway, signs `keccak256(txHash, sha256(body))`, sends the call |
@@ -174,10 +177,14 @@ Next.js pages under `frontend/app/console` read Hedera through route handlers in
 
 | Route | Shows |
 | --- | --- |
-| `/console` | Totals (books, live sales, refunds, finder fees, released) and the books table |
-| `/console/books/[bookId]` | Sales, points and an event timeline with HashScan links |
-| `/console/agents` | Income and spend per agent, recomputed from events by `computeLedger` |
-| `/console/ens` | Seller records, products and freshness |
+| `/console` | Books with live sales; post a lower quote or release a due book from the row |
+| `/console/market` | Every shop, its products, owner and ERC-8004 id |
+| `/console/buy` | Haggle, buy at the latest signed quote, check the file, settle, post a lower quote |
+| `/console/agents` | Run a buyer agent with its own key in the tab |
+| `/console/sell` | Open a shop with one signature |
+| `/console/me` | My purchases, finder fees, my shops; link payouts and claim credits |
+| `/console/ens` | Manage a shop name's records with the owner wallet, or check any name |
+| `/console/books/[bookId]`, `/console/shops/[label]` | One book's sales and timeline; one shop's setup and sales |
 
 Settings: `HEDERA_RPC_URL`, `MIRROR_URL`, `SEPOLIA_RPC_URL`, `ENS_SELLERS`, `CONSOLE_AGENTS`, and
 the deployment file `frontend/lib/levly/deployment.json`. A missing setting is shown by name
@@ -192,9 +199,12 @@ instead of a default.
 - A transaction is capped at 15M gas and a contract at 24 KB. The vendored core is 20,960 bytes
   at runtime. A level over 32 live sales is measured in `forge test --match-test test_gas -vv`.
 - `scheduleRelease` calls the Hedera Schedule Service system contract at `0x16b` (HIP-1215) to
-  run `release` at the right time. It is implemented and the testnet deployment points at
-  `0x16b`, but it has not been exercised on testnet yet; the seller watcher calls `release`
-  itself.
+  run `release` 5 seconds after the last `releaseAt` in a book. Levly is the payer of the
+  scheduled call, so it must hold HBAR for the call's whole gas limit (3M) at the gas price of
+  that moment; the watcher keeps it funded and skips a schedule it cannot pay for. Runs on testnet
+  are in `docs/PROOF.md`.
+- Shops are HCS-10 agents: a Hedera account, inbound and outbound topics, and an HCS-11 profile
+  stored as an HCS-1 file. The registry is Levly's own HCS-10 registry topic.
 
 ## Trust and limits
 
