@@ -7,10 +7,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createPublicClient, createWalletClient, getAddress, http, parseUnits, sha256, type Address, type Hex, type PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { bookIdOf, levlyAbi, levlyDomain, mockUsdcAbi, erc20Abi, quoteDigest, readBook, toSale, fromWire } from "levly-sdk";
+import { bookIdOf, levlyAbi, levlyDomain, mockUsdcAbi, erc20Abi, quoteDigest, readBook, signQuote, toSale, fromWire } from "levly-sdk";
 import { startSeller } from "../src/seller/server";
-import { buyerSetup, runPurchase, type PurchaseRecord } from "../src/buyer/run";
-import { chainFor } from "../src/chain";
+import { buyerSetup, postQuoteWithRetry, runPurchase, type PurchaseRecord } from "../src/buyer/run";
+import { chainFor, chainNow, connectSigner, ISSUED_AT_SLACK, revertName, safeIssuedAt } from "../src/chain";
 
 const fs = process.getBuiltinModule("node:fs") as typeof import("node:fs");
 const path = process.getBuiltinModule("node:path") as typeof import("node:path");
@@ -246,6 +246,44 @@ test(
     expect(r.quotesReceived.length).toBe(0);
     expect(r.steps.map((x) => x.name)).toEqual(["transfer"]);
     expect((await bal(sellerAddr)) - before).toBe(U("6"));
+  },
+  60_000,
+);
+
+test(
+  "postQuote: issuedAt after the simulated block reverts QuoteNotActive; the retry succeeds once chain time passes; issuedAt from safeIssuedAt simulates at once",
+  async () => {
+    const poster = await connectSigner(rpcUrl, ANVIL_KEYS[4]!);
+    const quoteSigner = privateKeyToAccount(ANVIL_KEYS[2]!);
+    const domain = levlyDomain(CHAIN_ID, dep.levly);
+    const deliverable = sha256(new TextEncoder().encode(`timing ${Date.now()}`));
+    const latest = await chainNow(client);
+    // The live failure: the seller signed issuedAt a few seconds after the block the buyer's RPC simulated at.
+    const ahead = await signQuote(quoteSigner, domain, {
+      seller: quoteSigner.address, buyer: poster.account.address, deliverable, price: U("4"), issuedAt: BigInt(latest + 5), expiresAt: BigInt(latest + 60), nonce: 7n,
+    });
+    const post = (q: typeof ahead) => () => poster.tx.send({ address: dep.levly, abi: levlyAbi, functionName: "postQuote", args: [q.quote, q.signature] }).then((r) => r.hash);
+    const err = await post(ahead)().catch((e: unknown) => e);
+    expect(revertName(err, levlyAbi)).toBe("QuoteNotActive");
+    const hash = await postQuoteWithRetry({
+      quote: ahead,
+      send: post(ahead),
+      waitUntil: async (ts) => {
+        const now = await chainNow(client);
+        await rpc("evm_increaseTime", [Math.max(0, ts - now)]);
+        await rpc("evm_mine");
+        return true;
+      },
+      chainNow: () => chainNow(client),
+    });
+    expect(hash).toMatch(/^0x[0-9a-f]{64}$/);
+    // The fixed seller rule: issuedAt = latest block - ISSUED_AT_SLACK simulates without waiting.
+    const issuedAt = await safeIssuedAt(client);
+    expect(issuedAt).toBe((await chainNow(client)) - ISSUED_AT_SLACK);
+    const fixed = await signQuote(quoteSigner, domain, {
+      seller: quoteSigner.address, buyer: poster.account.address, deliverable, price: U("3"), issuedAt: BigInt(issuedAt), expiresAt: BigInt(issuedAt + 60), nonce: 8n,
+    });
+    expect(await post(fixed)()).toMatch(/^0x[0-9a-f]{64}$/);
   },
   60_000,
 );
