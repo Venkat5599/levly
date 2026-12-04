@@ -6,6 +6,10 @@ import { loadEns } from "@/lib/levly/data";
 import { short } from "@/lib/levly/format";
 import SectionHead from "./SectionHead";
 
+// Editions made only for the price experiment (README, "Does it change what buyers pay?").
+// They are real ENS names but not products a buyer would look for, so the landing hides them.
+const EXPERIMENT = /^report-(off|on-unaware|on-aware)-\d+$/;
+
 const POINTS: [string, string][] = [
   ["Seller records", "The seller name holds the quote signing key, the address of the Levly contract on Hedera and the endpoint of the seller agent. Buyers refuse quotes that do not match them."],
   ["Product records", "Each product is its own name, such as report.alpha.levly.eth, with a levly.deliverable record holding the fingerprint (sha256) of the file being sold."],
@@ -34,7 +38,7 @@ async function Records() {
         {s.levly ? short(s.levly) : "missing"} {s.levlyMatches === true && <span className="lv-ok-chip">matches</span>}
       </Row>
       <Row k="Seller agent">{s.endpoint ? "endpoint set" : "missing"}</Row>
-      {s.products.map((p) => (
+      {s.products.filter((p) => !EXPERIMENT.test(p.name.split(".")[0])).map((p) => (
         <Row key={p.name} k={p.name}>
           {p.changedWithinWindow === false ? <span className="lv-ok-chip">unchanged for 15 min</span> : p.changedWithinWindow ? <span className="lv-bad-chip">changed recently</span> : p.deliverable ? "record set" : "missing"}
         </Row>
