@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { connection } from "next/server";
-import { Board, Empty, href, matches, MetricList, one, type Params, PageHead, ReportLink, SearchBox, SectionHead, StatCard } from "@/components/console/ui";
+import { Board, Empty, href, matches, one, type Params, PageHead, SearchBox, Tabs } from "@/components/console/ui";
 import { ShopCard } from "@/components/console/shops";
 import { loadMarketplace } from "@/lib/levly/shops";
 import { amount } from "@/lib/levly/format";
@@ -22,41 +23,30 @@ export default async function MarketplacePage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHead title="Marketplace" sub="Every shop on Levly. Each has an AI seller that haggles with buyers, and any lower price it gives within the protection window refunds earlier buyers." />
+      <PageHead title="Shops" sub="Every shop on Levly. Open one to haggle with its AI seller and buy." />
 
-      <div className="cs-stats">
-        <div className="cs-stat-col">
-          <StatCard label="Shops" value={String(m.cards.length)} chip={{ text: `${live.length} live`, up: live.length > 0 }} />
-          <ReportLink to="/console/sell" label="Open your own shop" />
-        </div>
-        <MetricList
-          rows={[
-            { label: "Live now", value: String(live.length), href: tHref("live"), on: tab === "live" },
-            { label: "Opening soon", value: String(opening.length), href: tHref("opening"), on: tab === "opening" },
-            { label: "Sales across shops", value: m.booksError ? "n/a" : String(sales) },
-            { label: "Refunds paid to buyers", value: m.booksError ? "n/a" : `${amount(refunds.toString())} test USDC` },
+      {(m.missing.length > 0 || m.error) && <p className="cs-error">Shops cannot be read right now. Try again in a moment.</p>}
+
+      <div className="cs-section-head">
+        <Tabs
+          active={tab}
+          tabs={[
+            { key: "all", label: "All", href: tHref("all") },
+            { key: "live", label: "Open now", href: tHref("live") },
+            { key: "opening", label: "Opening soon", href: tHref("opening") },
           ]}
         />
+        {!m.booksError && sales > 0 && (
+          <span className="cs-muted">
+            {sales} {sales === 1 ? "sale" : "sales"}, {amount(refunds.toString())} test USDC refunded to buyers
+          </span>
+        )}
       </div>
-
-      {m.missing.length > 0 && <p className="cs-error">Not configured: {m.missing.join(", ")}.</p>}
-      {m.error && <p className="cs-error">The shop service could not be read: {m.error}</p>}
-      {m.booksError && <p className="cs-hint">Sales and refunds cannot be read from Hedera right now: {m.booksError}</p>}
-
-      <SectionHead
-        title="Shops"
-        active={tab}
-        tabs={[
-          { key: "all", label: "All shops", href: tHref("all") },
-          { key: "live", label: "Live", href: tHref("live") },
-          { key: "opening", label: "Opening soon", href: tHref("opening") },
-        ]}
-      />
-      <SearchBox action="/console/market" q={q} keep={{ tab: tab === "all" ? undefined : tab }} placeholder="Search by shop, product or owner" />
+      <SearchBox action="/console/market" q={q} keep={{ tab: tab === "all" ? undefined : tab }} placeholder="Search shops" />
 
       <Board>
         {shown.length === 0 ? (
-          <Empty>{q ? `No shop matches "${q}".` : tab === "opening" ? "No shop is being set up right now." : "No shop yet. Open the first one from Sell."}</Empty>
+          <Empty>{q ? `No shop matches "${q}".` : tab === "opening" ? "No shop is being set up right now." : <>No shop yet. <Link className="cs-link" href="/console/sell">Open the first one.</Link></>}</Empty>
         ) : (
           <div className="cs-shops" data-testid="shops">
             {shown.map((c) => (

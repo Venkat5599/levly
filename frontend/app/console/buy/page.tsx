@@ -25,7 +25,7 @@ export default async function BuyPage({ searchParams }: { searchParams: Promise<
   const live = marketplace.cards.filter((c) => c.status === "live").map((c) => c.label);
   return (
     <>
-      <PageHead title={`Buy from ${pick.name}`} sub="Haggle with the shop's AI seller, pay into escrow from your wallet, check the file against ENS, and get refunded automatically if anyone is later signed a lower price." />
+      <PageHead title={`Buy from ${pick.name}`} sub="Haggle with the shop's AI seller, pay into escrow, and get refunded automatically if the price drops within 15 minutes." />
       <div className="cs-buyhead">
         <ShopFacts m={market} card={card} agentId={agentId} />
         <SellerForm action="/console/buy" name={pick.name} shops={live} />

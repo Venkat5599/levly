@@ -8,7 +8,7 @@ import { checkShopEns, fetchShop, shopBook, validLabel } from "@/lib/levly/shops
 export default async function ShopPage({ params }: { params: Promise<{ label: string }> }) {
   await connection();
   const { label } = await params;
-  const back = { href: "/console/market", label: "Marketplace" };
+  const back = { href: "/console/market", label: "Shops" };
   if (label === "alpha") redirect("/console/buy?shop=alpha");
   let shop: Awaited<ReturnType<typeof fetchShop>> = null;
   let error: string | null = null;
@@ -23,7 +23,7 @@ export default async function ShopPage({ params }: { params: Promise<{ label: st
     const dep = await loadDeploymentView();
     return (
       <>
-        <PageHead title={validLabel(label) ? `${label}.levly.eth` : "Shop"} sub="Setup progress, sales on Hedera and payouts to the owner's wallet." back={back} />
+        <PageHead title={validLabel(label) ? `${label}.levly.eth` : "Shop"} sub="Setup progress, sales and payouts." back={back} />
         {error || !validLabel(label) ? (
           <Board>
             <Empty>{error ? `The shop service could not be read: ${error}` : `${label} is not a valid shop name.`}</Empty>

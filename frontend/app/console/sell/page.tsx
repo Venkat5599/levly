@@ -10,7 +10,7 @@ export default async function SellPage() {
   const minutes = dep && dep.window > 0 ? Math.round(dep.window / 60) : 15;
   return (
     <>
-      <PageHead title="Sell" sub="Open a shop with one file and two prices. Your AI seller haggles with every buyer, and Levly keeps every buyer's price level." />
+      <PageHead title="Sell" sub="Open a shop with one file and two prices. Your AI seller does the haggling." />
       <WalletHint />
       <section className="cs-board cs-board-flow cs-gap">
         <SellForm windowMinutes={minutes} />

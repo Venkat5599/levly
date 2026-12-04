@@ -1,4 +1,4 @@
-// Server parts of the Marketplace: one card per shop with its status, ENS check and books.
+// Server parts of the Shops page: one card per shop with its status, name check and sales.
 import Link from "next/link";
 import type { MarketCard } from "@/lib/levly/shops";
 import { accountUrl, amount, short, shopReason } from "@/lib/levly/format";
@@ -33,7 +33,7 @@ export function ShopCard({ c }: { c: MarketCard }) {
       <footer className="cs-shop-foot">
         {live && c.product ? (
           <Link className="cs-btn cs-btn-primary" href={`/console/buy?shop=${c.label}&product=${c.product.slug}`} prefetch={false} data-testid="open-shop">
-            Open shop
+            Buy
           </Link>
         ) : (
           <Link className="cs-btn cs-btn-primary" href={`/console/shops/${c.label}`} prefetch={false} data-testid="open-shop">
@@ -42,7 +42,7 @@ export function ShopCard({ c }: { c: MarketCard }) {
         )}
         {c.hosted && live && (
           <Link className="cs-btn" href={`/console/shops/${c.label}`} prefetch={false}>
-            Setup and payouts
+            Shop page
           </Link>
         )}
       </footer>

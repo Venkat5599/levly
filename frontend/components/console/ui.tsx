@@ -99,17 +99,24 @@ export function MetricList({ rows }: { rows: { label: string; value: string; hre
   );
 }
 
+/** Filter tabs that switch a page's view through its query string. */
+export function Tabs({ tabs, active }: { tabs: { key: string; label: string; href: string }[]; active: string }) {
+  return (
+    <div className="cs-tabs" role="tablist">
+      {tabs.map((t) => (
+        <Link key={t.key} href={t.href} role="tab" aria-selected={t.key === active} className={t.key === active ? "cs-tab cs-tab-on" : "cs-tab"} scroll={false}>
+          {t.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export function SectionHead({ title, tabs, active }: { title: string; tabs: { key: string; label: string; href: string }[]; active: string }) {
   return (
     <div className="cs-section-head">
       <h2 className="cs-section-title">{title}</h2>
-      <div className="cs-tabs" role="tablist">
-        {tabs.map((t) => (
-          <Link key={t.key} href={t.href} role="tab" aria-selected={t.key === active} className={t.key === active ? "cs-tab cs-tab-on" : "cs-tab"} scroll={false}>
-            {t.label}
-          </Link>
-        ))}
-      </div>
+      <Tabs tabs={tabs} active={active} />
     </div>
   );
 }
@@ -145,46 +152,20 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="cs-empty">{children}</div>;
 }
 
-/** Shown instead of data when a setting is missing or a read failed. Names the missing pieces. */
+/** Shown instead of data when a setting is missing or a read failed, in plain words. */
 export function Disconnected({ meta, what }: { meta: Meta; what: string }) {
-  const { missing, error } = meta.status;
+  const { missing } = meta.status;
   return (
     <div className="cs-disconnected" role="status">
       <div className="cs-disc-head">
         <span className="cs-disc-icon" aria-hidden="true">!</span>
         <div>
-          <h3 className="cs-h3">Disconnected</h3>
-          <p className="cs-muted">{what} cannot be read{missing.length ? " until these settings exist" : ""}.</p>
+          <h3 className="cs-h3">Cannot read Hedera right now</h3>
+          <p className="cs-muted">{what} will show here {missing.length ? "once the console is fully set up" : "as soon as Hedera answers again"}. Try again in a moment.</p>
         </div>
       </div>
-      {missing.length > 0 && (
-        <ul className="cs-missing">
-          {missing.map((m) => (
-            <li key={m}>
-              <code>{m}</code>
-              <span className="cs-muted">{hint(m)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p className="cs-error">
-          <b>Read failed:</b> {error}
-        </p>
-      )}
     </div>
   );
-}
-
-function hint(m: string): string {
-  if (m.endsWith("deployment.json")) return "written by bun run sync-deployment from contracts/deployments/296.json";
-  if (m === "HEDERA_RPC_URL") return "JSON-RPC endpoint for Hedera testnet (chain 296)";
-  if (m === "MIRROR_URL") return "Hedera mirror node REST base, ending in /api/v1";
-  if (m === "SEPOLIA_RPC_URL") return "JSON-RPC endpoint for Sepolia, used for ENS";
-  if (m === "ENS_SELLERS") return "comma separated seller ENS names";
-  if (m === "CONSOLE_AGENTS") return "comma separated name:address pairs";
-  if (m === "SELLER_BASE_URL") return "base URL of the hosted shop service; seller endpoints must be under it";
-  return "";
 }
 
 export function Tx({ hash }: { hash: string | null | undefined }) {

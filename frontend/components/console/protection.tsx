@@ -67,12 +67,12 @@ export function PriceProtection({ dep, seller, product, feeBps }: { dep: Dep; se
   return (
     <div className="cs-flow" data-testid="price-protection">
       <div className="cs-metrics cs-metrics-row">
-        <div className="cs-metric"><span>Lowest signed price now</span><b data-testid="lowest-now">{book == null ? "reading" : low == null ? "none in the window" : `${fmt6(low)} test USDC`}</b></div>
+        <div className="cs-metric"><span>Lowest price now</span><b data-testid="lowest-now">{book == null ? "reading" : low == null ? "none in the window" : `${fmt6(low)} test USDC`}</b></div>
         <div className="cs-metric"><span>List price</span><b>{product.listPrice} test USDC</b></div>
-        <div className="cs-metric"><span>Purchases in the window</span><b>{book == null ? "reading" : book.sales.length}</b></div>
+        <div className="cs-metric"><span>Protected purchases</span><b>{book == null ? "reading" : book.sales.length}</b></div>
       </div>
       <p className="cs-note">Any lower price this seller signs for this file within {minutes} minutes of a purchase becomes that purchase&apos;s price, and the difference goes back to the buyer.</p>
-      {err && <p className="cs-error">The book could not be read: {err}</p>}
+      {err && <p className="cs-error">Recent purchases could not be read just now. Retrying.</p>}
       {book && book.sales.length > 0 && (
         <div className="cs-table-wrap">
           <table className="cs-table" data-testid="protection-sales">
@@ -109,8 +109,8 @@ export function PriceProtection({ dep, seller, product, feeBps }: { dep: Dep; se
       )}
       {book && book.sales.length === 0 && <p className="cs-muted cs-pad">Nobody bought this in the last {minutes} minutes. Buy above, and anyone who later finds a lower price refunds you.</p>}
       <div>
-        <h3 className="cs-h3">Got a lower quote? Post it and earn {pct}% of the refunds</h3>
-        <p className="cs-note">Ask the seller for a lower price in the chat (or paste a quote from anywhere). Posting it refunds every earlier buyer who paid more, and the buyer named in the quote earns the finder fee at release.</p>
+        <h3 className="cs-h3">Got a lower price? Post it and earn {pct}% of the refunds</h3>
+        <p className="cs-note">Haggle a lower price in the chat, then post it. Every earlier buyer who paid more is refunded.</p>
       </div>
       <LowerQuoteForm dep={dep} bookId={bookId} chatQuotes={chatQuotes} feeBps={feeBps} onPosted={() => void load()} persistKey={`${bookId}:${w.account ?? "none"}`} />
     </div>

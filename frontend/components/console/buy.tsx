@@ -161,7 +161,7 @@ export function Negotiation({
   return (
     <div className="cs-chat" data-testid={`chat-${slot}`}>
       <div className="cs-chat-log" aria-live="polite">
-        {st.turns.length === 0 && <p className="cs-muted cs-chat-empty">No messages yet. The seller agent answers in its own words and signs a quote with each price it offers.</p>}
+        {st.turns.length === 0 && <p className="cs-muted cs-chat-empty">No messages yet. Ask the seller for a price.</p>}
         {st.turns.map((t, i, all) => (
           <div key={i} className={t.from === "buyer" ? "cs-msg cs-msg-me" : "cs-msg"}>
             <div className="cs-msg-who">{t.from === "buyer" ? "You" : seller.name}</div>
@@ -180,7 +180,7 @@ export function Negotiation({
                 onPosted={onPosted}
               />
             )}
-            {t.offer && !t.quote && <div className="cs-note">Offer {t.offer} came without a signed quote.</div>}
+            {t.offer && !t.quote && <div className="cs-note">Offer {t.offer} is not signed yet, so it cannot be bought.</div>}
           </div>
         ))}
       </div>
@@ -205,11 +205,11 @@ export function Negotiation({
       </form>
       <div className="cs-chat-foot">
         <span className="cs-muted">
-          {buyerMsgs}/6 messages in this session{st.sessionId ? `, session ${st.sessionId.slice(0, 8)}` : ""}
+          {buyerMsgs} of 6 messages used
         </span>
         {st.turns.length > 0 && !locked && (
           <button type="button" className="cs-textbtn" onClick={() => setSt({ sessionId: null, turns: [] })}>
-            Start a new session
+            Start over
           </button>
         )}
       </div>
@@ -393,7 +393,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
 
   steps.push({
     n: 1,
-    title: "Negotiate and choose a signed quote",
+    title: "Haggle and pick a price",
     state: st.chosen ? "done" : "ready",
     body: (
       <Negotiation
@@ -411,12 +411,12 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
 
   steps.push({
     n: 2,
-    title: "Create the job on the core",
+    title: "Open the escrow",
     state: st.jobId ? "done" : st.chosen ? "ready" : "wait",
     body: (
       <>
         <p className="cs-note">
-          Creates an escrow job for {product.name} with the seller as provider and Levly as evaluator and hook, open for two hours. Because Levly is both, settlement and refunds run through the book.
+          Opens an escrow for this purchase on Hedera, valid for two hours. Nothing is paid yet.
         </p>
         <div className="cs-step-actions">
           <Btn
@@ -437,7 +437,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
               })
             }
           >
-            Create job
+            Open escrow
           </Btn>
           {st.jobId && <span className="cs-muted">Job #{st.jobId}{st.txs.createJob && <> in <TxLink hash={st.txs.createJob} /></>}</span>}
         </div>
@@ -448,11 +448,11 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
 
   steps.push({
     n: 3,
-    title: "Ask the seller to set the budget",
+    title: "Seller confirms the price",
     state: budgetOk ? "done" : st.jobId ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">The seller agent sets the job budget to the signed price and makes Levly the payout receiver. The console then checks the budget, the token and the payout receiver on chain.</p>
+        <p className="cs-note">The seller sets the escrow amount to the agreed price. The checks below confirm it.</p>
         <div className="cs-step-actions">
           <Btn
             primary
@@ -471,15 +471,15 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
               })
             }
           >
-            Ask seller to set budget
+            Ask seller to confirm
           </Btn>
-          {st.txs.setBudget && <span className="cs-muted">Budget set in <TxLink hash={st.txs.setBudget} />, payout receiver set in <TxLink hash={st.txs.setPayoutReceiver!} /></span>}
+          {st.txs.setBudget && <span className="cs-muted">Confirmed in <TxLink hash={st.txs.setBudget} /> and <TxLink hash={st.txs.setPayoutReceiver!} /></span>}
         </div>
         {job && st.jobId && (
           <div className="cs-checks">
-            <Check ok={price !== null && job.budget === price} label={`budget ${fmt6(job.budget)} equals the quote ${fmt6(price)}`} />
-            <Check ok={getAddress(job.paymentToken) === getAddress(dep.token)} label="payment token is the deployment token" />
-            <Check ok={getAddress(job.payoutReceiver) === getAddress(dep.levly)} label="payout receiver is Levly" />
+            <Check ok={price !== null && job.budget === price} label={`Amount ${fmt6(job.budget)} matches the agreed price ${fmt6(price)}`} />
+            <Check ok={getAddress(job.paymentToken) === getAddress(dep.token)} label="Paid in test USDC" />
+            <Check ok={getAddress(job.payoutReceiver) === getAddress(dep.levly)} label="Payment goes through Levly, so refunds work" />
           </div>
         )}
         <TxStatus state={budget.state} />
@@ -490,11 +490,11 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
   const funded = !!job && job.status >= 1 && job.status !== 4 && job.status !== 5;
   steps.push({
     n: 4,
-    title: "Approve and fund",
+    title: "Pay",
     state: funded ? "done" : budgetOk ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">Two wallet transactions: allow the escrow to take the price, then fund the job. Funding opens the sale in the book. Its floor starts at the price you paid, and any lower signed price already in the window applies at once.</p>
+        <p className="cs-note">Two wallet steps: allow the payment, then pay into escrow. Your 15 minute price protection starts now.</p>
         <div className="cs-step-actions">
           <Btn
             disabled={!budgetOk || funded || price === null || (allowance !== null && price !== null && allowance >= price)}
@@ -509,7 +509,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
               })
             }
           >
-            {allowance !== null && price !== null && allowance >= price ? "Approved" : `Approve ${fmt6(price)}`}
+            {allowance !== null && price !== null && allowance >= price ? "Approved" : `Allow ${fmt6(price)}`}
           </Btn>
           <Btn
             primary
@@ -525,7 +525,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
               })
             }
           >
-            Fund {fmt6(price)}
+            Pay {fmt6(price)}
           </Btn>
           {w.usdc !== null && price !== null && w.usdc < price && <span className="cs-bad">Balance {fmt6(w.usdc)} is below the price; mint test USDC first.</span>}
         </div>
@@ -540,16 +540,16 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
     n: 5,
     title: "Seller delivers",
     state: submitted ? "done" : funded ? "ready" : "wait",
-    body: <p className="cs-note">The seller agent sees the funded job and submits the deliverable hash. This step checks the job every 5 seconds. Job status: <b data-testid="job-status">{status ?? "no job yet"}</b></p>,
+    body: <p className="cs-note">The seller sends the file. This updates every 5 seconds. Status: <b data-testid="job-status">{status ?? "not started"}</b></p>,
   });
 
   steps.push({
     n: 6,
-    title: "Download and verify",
+    title: "Download and check",
     state: st.delivery ? "done" : submitted ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">Your wallet signs a short download message (no transaction). The console downloads the deliverable and checks that its fingerprint matches both the ENS product record and the quote recorded on chain.</p>
+        <p className="cs-note">Your wallet signs a short message (free). The file is checked against the fingerprint the seller published and the one you paid for.</p>
         <div className="cs-step-actions">
           <Btn
             primary
@@ -572,7 +572,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
               })
             }
           >
-            Download and verify
+            Download and check
           </Btn>
           {blobUrl && (
             <a className="cs-link" href={blobUrl} download={`${product.label}.md`}>
@@ -582,8 +582,8 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
         </div>
         {st.delivery && (
           <div className="cs-checks">
-            <Check ok={st.delivery.sha === st.delivery.ens} label={`Downloaded bytes match the ENS product record (${shortHex(st.delivery.sha, 10, 6)})`} />
-            <Check ok={st.delivery.sha === st.delivery.onChain} label={`equals the deliverable in the on-chain quote ${shortHex(st.delivery.onChain, 10, 6)}`} />
+            <Check ok={st.delivery.sha === st.delivery.ens} label={`File matches the published fingerprint (${shortHex(st.delivery.sha, 10, 6)})`} />
+            <Check ok={st.delivery.sha === st.delivery.onChain} label="File matches the one you paid for" />
             <span className="cs-muted">{st.delivery.bytes} bytes</span>
           </div>
         )}
@@ -595,11 +595,11 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
   const closed = !!job && job.status >= 3;
   steps.push({
     n: 7,
-    title: "Settle or reject",
+    title: "Accept or reject",
     state: closed ? "done" : st.delivery ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">Settle pays the seller through Levly and completes the sale. Any refund owed from a lower price is paid in the same transaction. Reject returns your full payment, and is allowed for a short time after the seller submits.</p>
+        <p className="cs-note">Settle accepts the file and pays any refund you are owed. Reject returns your full payment, and is only possible shortly after delivery.</p>
         <div className="cs-step-actions">
           <Btn
             primary
@@ -632,7 +632,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
           >
             Reject delivery
           </Btn>
-          {st.delivery && !st.delivery.match && <span className="cs-bad">The bytes do not match; reject.</span>}
+          {st.delivery && !st.delivery.match && <span className="cs-bad">The file does not match. Reject it.</span>}
         </div>
         <TxStatus state={finish.state} showEvents />
       </>
@@ -641,7 +641,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
 
   return (
     <div className="cs-flow">
-      {readErr && <p className="cs-error">Chain read failed: {readErr}</p>}
+      {readErr && <p className="cs-error">Hedera could not be read just now. Retrying.</p>}
       {sale && <SaleStrip sale={sale} />}
       <ol className="cs-steps">
         {steps.map((s) => (
@@ -686,12 +686,12 @@ export function SaleStrip({ sale }: { sale: SaleView }) {
   const rel = Number(sale.releaseAt);
   return (
     <div className="cs-salestrip" data-testid="sale-strip">
-      <span className="cs-field"><span className="cs-k">sale</span><b className="cs-mono">#{sale.jobId.toString()}</b></span>
-      <span className="cs-field"><span className="cs-k">price</span><b className="cs-mono">{fmt6(sale.price)}</b></span>
-      <span className="cs-field"><span className="cs-k">floor</span><b className="cs-mono">{fmt6(sale.floor)}</b></span>
-      <span className="cs-field"><span className="cs-k">refunded</span><b className="cs-mono">{fmt6(sale.refunded)}</b></span>
-      <span className="cs-field"><span className="cs-k">status</span><b>{SALE_STATUS[sale.status] ?? sale.status}</b></span>
-      <span className="cs-field"><span className="cs-k">release</span><b className="cs-mono">{now == null ? sale.releaseAt.toString() : rel > now ? `in ${countdown(rel - now)}` : "due"}</b></span>
+      <span className="cs-field"><span className="cs-k">Purchase</span><b className="cs-mono">#{sale.jobId.toString()}</b></span>
+      <span className="cs-field"><span className="cs-k">Paid</span><b className="cs-mono">{fmt6(sale.price)}</b></span>
+      <span className="cs-field"><span className="cs-k">Now pays</span><b className="cs-mono">{fmt6(sale.floor)}</b></span>
+      <span className="cs-field"><span className="cs-k">Refunded</span><b className="cs-mono">{fmt6(sale.refunded)}</b></span>
+      <span className="cs-field"><span className="cs-k">Status</span><b>{SALE_STATUS[sale.status] ?? sale.status}</b></span>
+      <span className="cs-field"><span className="cs-k">Seller paid</span><b className="cs-mono">{now == null ? new Date(rel * 1000).toISOString().slice(11, 16) + " UTC" : rel > now ? `in ${countdown(rel - now)}` : "due"}</b></span>
     </div>
   );
 }
