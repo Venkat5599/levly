@@ -12,6 +12,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hashgraph/sdk": "2.81.0",
+    "@hashgraphonline/standards-sdk": "0.1.192",
     "levly-ens": "workspace:*",
     "levly-sdk": "workspace:*",
     "viem": "^2.58.8"
