@@ -10,6 +10,7 @@
 // /s/<label>/ for each hosted shop; POST /shops, GET /shops, GET /shops/:label,
 // GET /shops/by-owner/:wallet for the shop service.
 
+import "../env-file";
 import {
   decodeEventLog,
   encodeAbiParameters,

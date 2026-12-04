@@ -268,3 +268,10 @@ describe("scheduledCallReserve", () => {
     expect(scheduledCallReserve(3_000_000n, 1_830_000_000_000n)).toBe(6_862_500_000_000_000_000n);
   });
 });
+
+import { llmOverrides } from "../src/env-file";
+describe("llmOverrides", () => {
+  test("takes only LLM_* settings from the repository .env", () => {
+    expect(llmOverrides("LLM_MODEL=free/a\nOTHER=x\nLLM_API_KEY=\"k\"\nLLM_EMPTY=\n# LLM_X=y")).toEqual({ LLM_MODEL: "free/a", LLM_API_KEY: "k" });
+  });
+});

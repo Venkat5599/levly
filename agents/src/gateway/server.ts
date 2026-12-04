@@ -5,6 +5,7 @@
 //   bun run gateway        (env: HEDERA_RPC_URL, GATEWAY_PRIVATE_KEY, GATEWAY_PORT,
 //                           INFERENCE_PRICE, LLM_BASE_URL, LLM_API_KEY, GATEWAY_TOKEN?)
 
+import "../env-file";
 import { formatUnits, type Address, type Hex, type TransactionReceipt } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { loadDeployment } from "levly-sdk";

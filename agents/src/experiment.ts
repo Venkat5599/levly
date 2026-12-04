@@ -9,6 +9,7 @@
 //       Runs the three personas in order against each (mode, trial) product and writes
 //       results/experiment-<iso>.json.
 
+import "./env-file";
 import { formatUnits, getAddress, type Address } from "viem";
 import { sha256 as sha256Hex } from "viem";
 import { levlyAbi, toSale } from "levly-sdk";

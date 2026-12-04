@@ -5,6 +5,7 @@
 //
 //   bun run buyer -- --persona 1 [--product report] [--mode on-unaware] [--seller alpha.levly.eth]
 
+import "../env-file";
 import { decodeEventLog, getAddress, parseUnits, sha256, type Address, type Hex } from "viem";
 import {
   coreAbi,
