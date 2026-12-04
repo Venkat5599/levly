@@ -180,3 +180,47 @@ export function gatewayConfig(env: Env): GatewayConfig {
     usedFile: opt(env, "GATEWAY_USED_FILE"),
   };
 }
+
+export type ShopServiceConfig = {
+  /** SHOP_KEY_SECRET: encrypts hosted agent keys at rest (AES-256-GCM). */
+  keySecret: string;
+  /** SHOP_FUNDER_PRIVATE_KEY: pays the HBAR sent to each new hosted agent key. */
+  funderKey: Hex;
+  /** SHOP_FUND_HBAR: native amount sent to each agent key (decimal, default 4). */
+  fundAmount: string;
+  /** PUBLIC_SELLER_BASE_URL: public base of this server; shop endpoints are <base>/s/<label>. */
+  publicBaseUrl: string;
+  /** ENS_OWNER_PRIVATE_KEY: owner of levly.eth (not needed with a local directory). */
+  ensOwnerKey?: Hex;
+  sepoliaRpcUrl?: string;
+  /** ENS_PARENT_LABEL, default levly. */
+  parentLabel: string;
+  /** SHOPS_FILE: state file, default agents/.data/shops.json (files go next to it). */
+  shopsFile?: string;
+  /** SHOP_RUNNER_MS: how often pending shops are advanced, default 5000. */
+  runnerMs: number;
+};
+
+/** Hosted shop settings, or null when SHOP_KEY_SECRET is unset (shop creation disabled). */
+export function shopServiceConfig(env: Env): ShopServiceConfig | null {
+  const keySecret = opt(env, "SHOP_KEY_SECRET");
+  if (!keySecret) return null;
+  if (keySecret.length < 16) throw new ConfigError("SHOP_KEY_SECRET", "SHOP_KEY_SECRET must be at least 16 characters");
+  const fundAmount = opt(env, "SHOP_FUND_HBAR", "4")!;
+  if (!/^\d+(\.\d{1,8})?$/.test(fundAmount) || Number(fundAmount) <= 0) throw new ConfigError("SHOP_FUND_HBAR", "SHOP_FUND_HBAR must be a positive decimal with at most 8 decimals");
+  const publicBaseUrl = req(env, "PUBLIC_SELLER_BASE_URL").replace(/\/+$/, "");
+  const u = new URL(publicBaseUrl);
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new ConfigError("PUBLIC_SELLER_BASE_URL", "PUBLIC_SELLER_BASE_URL must be http(s)");
+  const local = opt(env, "LEVLY_DIRECTORY")?.startsWith("local:") ?? false;
+  return {
+    keySecret,
+    funderKey: keyFrom(env, "SHOP_FUNDER_PRIVATE_KEY"),
+    fundAmount,
+    publicBaseUrl,
+    ensOwnerKey: local ? undefined : keyFrom(env, "ENS_OWNER_PRIVATE_KEY"),
+    sepoliaRpcUrl: local ? undefined : req(env, "SEPOLIA_RPC_URL"),
+    parentLabel: opt(env, "ENS_PARENT_LABEL", "levly")!,
+    shopsFile: opt(env, "SHOPS_FILE"),
+    runnerMs: int(env, "SHOP_RUNNER_MS", 5000),
+  };
+}

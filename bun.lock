@@ -8,6 +8,7 @@
     "agents": {
       "name": "levly-agents",
       "dependencies": {
+        "levly-ens": "workspace:*",
         "levly-sdk": "workspace:*",
         "viem": "^2.58.8",
       },
