@@ -38,7 +38,7 @@ export function editionBytes(base: Uint8Array, mode: Mode, trial: number): Uint8
   return out;
 }
 
-function args(): { cmd: string; trials: number; modes: Mode[]; wait: boolean } {
+function args(): { cmd: string; trials: number; modes: Mode[]; wait: boolean; only: Set<string> | null; files: string[] } {
   const a = process.argv.slice(2);
   const get = (n: string) => {
     const i = a.indexOf(`--${n}`);
@@ -46,7 +46,10 @@ function args(): { cmd: string; trials: number; modes: Mode[]; wait: boolean } {
   };
   const modes = (get("modes")?.split(",") ?? [...MODES]) as Mode[];
   for (const m of modes) if (!MODES.includes(m)) throw new Error(`unknown mode ${m}`);
-  return { cmd: a[0] && !a[0].startsWith("--") ? a[0] : "run", trials: Number(get("trials") ?? 3), modes, wait: !a.includes("--no-wait") };
+  // --only on-aware:2,off:3 reruns just those trials (for example after an infrastructure failure).
+  const only = get("only") ? new Set(get("only")!.split(",")) : null;
+  const files = a.filter((x, i) => !x.startsWith("--") && i > 0 && !a[i - 1]!.startsWith("--"));
+  return { cmd: a[0] && !a[0].startsWith("--") ? a[0] : "run", trials: Number(get("trials") ?? 3), modes, wait: !a.includes("--no-wait"), only, files };
 }
 
 async function prepare(env: Env, trials: number, modes: Mode[], wait: boolean) {
@@ -139,7 +142,7 @@ export function summarize(runs: { mode: Mode; trial: number; purchases: Purchase
 
 const round = (x: number) => Math.round(x * 1e6) / 1e6;
 
-async function run(env: Env, trials: number, modes: Mode[]) {
+async function run(env: Env, trials: number, modes: Mode[], only: Set<string> | null = null) {
   const sellerName = req(env, "SELLER_ENS_NAME");
   const ps = await personas();
   const setups = await Promise.all(ps.map((_, i) => buyerSetup(env, i)));
@@ -151,6 +154,7 @@ async function run(env: Env, trials: number, modes: Mode[]) {
 
   for (let t = 1; t <= trials; t++) {
     for (const mode of modes) {
+      if (only && !only.has(`${mode}:${t}`)) continue;
       const product = productLabel(mode, t);
       console.log(`[experiment] mode ${mode} trial ${t} product ${product}`);
       const recs: PurchaseRecord[] = [];
@@ -232,8 +236,28 @@ async function run(env: Env, trials: number, modes: Mode[]) {
   console.log(JSON.stringify(report.summary, null, 2));
 }
 
+/**
+ * merge <base.json> <rerun.json>: replaces the base report's runs with the rerun's runs of the
+ * same mode and trial, records which trials were rerun, and recomputes the summary.
+ */
+function merge(baseFile: string, rerunFile: string) {
+  const base = JSON.parse(fs.readFileSync(baseFile, "utf8"));
+  const rerun = JSON.parse(fs.readFileSync(rerunFile, "utf8"));
+  const key = (r: { mode: string; trial: number }) => `${r.mode}:${r.trial}`;
+  const replaced = new Set(rerun.runs.map(key));
+  const runs = [...base.runs.filter((r: { mode: string; trial: number }) => !replaced.has(key(r))), ...rerun.runs].sort(
+    (x, y) => x.trial - y.trial || MODES.indexOf(x.mode) - MODES.indexOf(y.mode),
+  );
+  const report = { ...base, rerun: { trials: [...replaced], from: path.basename(rerunFile), replacing: path.basename(baseFile) }, runs, summary: summarize(runs) };
+  const file = path.join(AGENTS_DIR, "results", `experiment-merged-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+  fs.writeFileSync(file, JSON.stringify(report, null, 2));
+  console.log(`[experiment] wrote ${file}`);
+  console.log(JSON.stringify(report.summary, null, 2));
+}
+
 if (import.meta.main) {
   const a = args();
   if (a.cmd === "prepare") await prepare(process.env, a.trials, a.modes, a.wait);
-  else await run(process.env, a.trials, a.modes);
+  else if (a.cmd === "merge") merge(a.files[0]!, a.files[1]!);
+  else await run(process.env, a.trials, a.modes, a.only);
 }
