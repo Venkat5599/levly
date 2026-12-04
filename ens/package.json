@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./flows": "./src/flows.ts"
+  },
   "scripts": {
     "register": "bun --env-file=../.env register.ts",
     "seller": "bun --env-file=../.env seller.ts",

@@ -234,6 +234,8 @@ export type SellerInput = {
   context: string;
   /** True when levly.eth registration is itself only simulated (dry run prerequisite). */
   parentSimulated: boolean;
+  /** Extra text records written with the others (for example `levly.owner` of a hosted shop). */
+  extraTexts?: Record<string, string>;
 };
 
 export async function userRegistryAddress(client: PublicClient, ensOwner: Address, parentName: string): Promise<Address> {
@@ -278,6 +280,7 @@ export async function sellerSteps(input: SellerInput): Promise<{ steps: Step[]; 
     setAddressCall(sellerName, HEDERA_TESTNET_COIN_TYPE, levly),
     setTextCall(sellerName, TEXT_AGENT_ENDPOINT_WEB, endpoint),
     setTextCall(sellerName, TEXT_AGENT_CONTEXT, context),
+    ...Object.entries(input.extraTexts ?? {}).map(([k, v]) => setTextCall(sellerName, k, v)),
   ];
   if (!resolverDeployed) {
     steps.push(deployResolverStep(`Deploy seller PermissionedResolver at ${resolver} with records`, sellerOwner, resolverSalt, sellerOwner.address, recordCalls));
@@ -329,6 +332,7 @@ export async function sellerSteps(input: SellerInput): Promise<{ steps: Step[]; 
   steps.push(urAddrRead(sellerName, HEDERA_TESTNET_COIN_TYPE, levly));
   steps.push(urTextRead(sellerName, TEXT_AGENT_ENDPOINT_WEB, endpoint));
   steps.push(urTextRead(sellerName, TEXT_AGENT_CONTEXT, context));
+  for (const [k, v] of Object.entries(input.extraTexts ?? {})) steps.push(urTextRead(sellerName, k, v));
   steps.push(...runtimeScopeProbes(resolver, sellerName, signer));
   return { steps, info };
 }
@@ -354,7 +358,9 @@ export type ProductInput = {
   sellerOwner: LocalAccount;
   sellerName: string;
   productLabel: string;
-  file: string;
+  /** File whose sha256 is published; or pass `deliverable` directly. */
+  file?: string;
+  deliverable?: Hex;
   /** Seller resolver to write to; resolved from ENS when omitted. */
   resolver: Address;
   /** When true, skip the on-chain "already set" check (dry-run prerequisites are simulated). */
@@ -369,8 +375,10 @@ export async function productSteps(input: ProductInput): Promise<{ steps: Step[]
   const { client, sellerOwner, sellerName, productLabel, file, resolver } = input;
   const product = normalize(`${productLabel}.${sellerName}`);
   if (normalize(productLabel).includes(".")) throw new Error(`product label must be a single label: ${productLabel}`);
-  const deliverable = fileSha256(file);
-  const info: Record<string, string> = { product, file, deliverable, resolver };
+  if (!file && !input.deliverable) throw new Error("productSteps needs file or deliverable");
+  const deliverable = (input.deliverable ?? fileSha256(file!)).toLowerCase() as Hex;
+  if (!/^0x[0-9a-f]{64}$/.test(deliverable)) throw new Error(`deliverable is not a sha256: ${deliverable}`);
+  const info: Record<string, string> = { product, ...(file ? { file } : {}), deliverable, resolver };
   const steps: Step[] = [];
 
   let current: string | null = null;
