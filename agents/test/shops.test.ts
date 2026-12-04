@@ -486,7 +486,7 @@ describe("POST /shops through the service (no chain: the runner is not started)"
 
   test("per-IP limit across wallets", async () => {
     const { svc, store } = service();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < RATE_PER_IP; i++) {
       store.insert(shopFixture(`ip${i}x`, { ownerWallet: privateKeyToAccount(generatePrivateKey()).address, ipHash: svc.ipHash("9.9.9.9"), createdAt: now() }));
     }
     const r = await post(svc, await signedBody({ label: "eleven", issuedAt: now() }), "9.9.9.9");
