@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     "./api": "./src/api.ts",
-    "./flows": "./src/flows.ts"
+    "./flows": "./src/flows.ts",
+    "./identity": "./src/identity.ts"
   },
   "scripts": {
     "register": "bun --env-file=../.env register.ts",
@@ -13,7 +14,8 @@
     "product": "bun --env-file=../.env product.ts",
     "verify-abi": "bun --env-file=../.env verify-abi.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migrate-identity": "bun --env-file=../.env migrate-identity.ts"
   },
   "dependencies": {
     "levly-sdk": "workspace:*",

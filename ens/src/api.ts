@@ -7,9 +7,12 @@
 //                              agent-endpoint[web], agent-context, text levly.owner = owner wallet
 //   <slug>.<label>.levly.eth   text levly.deliverable = sha256 of the product bytes
 //
-// The levly.eth owner key registers the subname and owns the shop's PermissionedResolver
-// (one resolver per shop, CREATE2 index namehash(<label>.levly.eth)). The hosted agent key
-// only gets the agent-context setter grant, as for every seller.
+// The levly.eth owner key deploys the shop's PermissionedResolver (one resolver per shop, CREATE2
+// index namehash(<label>.levly.eth)) and writes the first records. The hosted agent key only
+// gets the agent-context setter grant, as for every seller. With `ownerWallet` the subname is
+// registered to that wallet and the resolver is handed over to it (identity.ts): Levly keeps
+// setText(levly.deliverable) only. With `register8004` the shop is also registered in the
+// ERC-8004 IdentityRegistry (NFT moved to the owner wallet) and linked with an ENSIP-25 record.
 
 import {
   type Address,
@@ -27,6 +30,7 @@ import { sepolia } from "viem/chains";
 import { DEFAULT_SEPOLIA_RPC, env, labelId } from "./config";
 import { registryAbi } from "./abi";
 import { hasCode, productSteps, sellerResolverAddress, sellerSteps, userRegistryAddress } from "./flows";
+import { REGISTER_AGENT_TITLE, agentCardUrl, agentIdFromTx, planShopIdentity, registerAgentStep, type IdentityInput } from "./identity";
 import { simulatePlan, type RunResult, type Step } from "./steps";
 
 /** Text record holding the wallet that listed a hosted shop (payouts are forwarded there). */
@@ -75,7 +79,12 @@ export function addressOnlyAccount(address: Address): LocalAccount {
 }
 
 /** Steps that create <label>.levly.eth with the shop records. Idempotent: reads chain state first. */
-export async function planSellerShop(client: PublicClient, ensOwner: LocalAccount, r: ShopRecords): Promise<{ steps: Step[]; info: Record<string, string> }> {
+export async function planSellerShop(
+  client: PublicClient,
+  ensOwner: LocalAccount,
+  r: ShopRecords,
+  opts: { subnameOwner?: Address } = {},
+): Promise<{ steps: Step[]; info: Record<string, string> }> {
   if (isAddressEqual(r.agent, ensOwner.address)) throw new Error("the hosted agent key must differ from the levly.eth owner key");
   return sellerSteps({
     client,
@@ -89,8 +98,71 @@ export async function planSellerShop(client: PublicClient, ensOwner: LocalAccoun
     context: r.context,
     parentSimulated: false,
     extraTexts: { [TEXT_LEVLY_OWNER]: getAddress(r.ownerWallet) },
+    subnameOwner: opts.subnameOwner,
   });
 }
+
+export type IdentityOptions = {
+  /** Hand the subname and the resolver to this wallet (normally the shop owner's wallet). */
+  ownerWallet?: Address;
+  /** Register the shop in the ERC-8004 IdentityRegistry and set the ENSIP-25 record. */
+  register8004?: boolean;
+  /** agentURI; defaults to <endpoint>/.well-known/agent-card.json. */
+  agentUri?: string;
+  /** agentId of an earlier registration of this shop (do not register twice). */
+  agentId?: bigint | null;
+  /** Called as soon as the agentId of a new registration is known (persist it). */
+  onAgentId?: (agentId: bigint, hash: Hex) => void | Promise<void>;
+  /** Keep setText(levly.deliverable) for the Levly key after the handover. Default true. */
+  keepDeliverable?: boolean;
+  /** Keep setAddress(coinType 2147483944) for the Levly key so a new Levly deployment can be published. Default true. */
+  keepLevlyAddress?: boolean;
+  /** Product label for the deliverable probe. */
+  productSlug?: string;
+  /** Key accepted as ERC-8004 agentWallet (it signs for itself); only used when the NFT stays with the levly.eth owner key. */
+  agentWalletSigner?: LocalAccount;
+};
+
+export type IdentityResult = { txs: SentTx[]; info: Record<string, string>; agentId: bigint | null; agentUri: string | null; ensip25Key: string | null };
+
+function identityInput(client: PublicClient, ensOwner: LocalAccount, r: ShopRecords, o: IdentityOptions, agentId: bigint | null, shopSimulated: boolean): IdentityInput {
+  return {
+    client,
+    ensOwner,
+    parentLabel: r.parentLabel,
+    label: r.label,
+    ownerWallet: o.ownerWallet ?? ensOwner.address,
+    agent: r.agent,
+    keepDeliverable: o.keepDeliverable,
+    keepLevlyAddress: o.keepLevlyAddress,
+    productSlug: o.productSlug,
+    shopSimulated,
+    erc8004: o.register8004 ? { agentUri: o.agentUri ?? agentCardUrl(r.endpoint), agentId, agentWalletSigner: o.agentWalletSigner } : undefined,
+  };
+}
+
+/**
+ * Hands the shop to its owner and (optionally) registers it in ERC-8004 with the ENSIP-25 link.
+ * A new registration is sent alone first so its real agentId (Registered event) is used for the
+ * rest. Idempotent. Sends Sepolia transactions.
+ */
+export async function establishIdentity(input: { client: PublicClient; ensOwner: LocalAccount; records: ShopRecords } & IdentityOptions & ExecOptions): Promise<IdentityResult> {
+  const { client, ensOwner, records } = input;
+  const txs: SentTx[] = [];
+  let agentId = input.agentId ?? null;
+  const agentUri = input.register8004 ? (input.agentUri ?? agentCardUrl(records.endpoint)) : null;
+  if (input.register8004 && agentId === null) {
+    const sent = await executeSteps(client, [registerAgentStep(ensOwner, agentUri!)], input);
+    txs.push(...sent);
+    agentId = await agentIdFromTx(client, sent[0]!.hash);
+    await input.onAgentId?.(agentId, sent[0]!.hash);
+  }
+  const plan = await planShopIdentity(identityInput(client, ensOwner, records, input, agentId, false));
+  txs.push(...(await executeSteps(client, plan.steps, input)));
+  return { txs, info: plan.info, agentId, agentUri, ensip25Key: plan.ensip25Key };
+}
+
+export { REGISTER_AGENT_TITLE };
 
 /** Steps that publish levly.deliverable on <slug>.<label>.levly.eth (nothing when it already holds the hash). */
 export async function planProduct(
@@ -168,11 +240,18 @@ export async function executeSteps(client: PublicClient, steps: Step[], opts: Ex
   return txs;
 }
 
-/** Creates (or completes) <label>.levly.eth with the shop records. Sends Sepolia transactions. */
-export async function createSellerShop(input: { client: PublicClient; ensOwner: LocalAccount; records: ShopRecords } & ExecOptions) {
-  const plan = await planSellerShop(input.client, input.ensOwner, input.records);
+/**
+ * Creates (or completes) <label>.levly.eth with the shop records. With `ownerWallet` the name
+ * and resolver end up owned by that wallet; with `register8004` the shop also gets its ERC-8004
+ * agent and ENSIP-25 record. Sends Sepolia transactions.
+ */
+export async function createSellerShop(input: { client: PublicClient; ensOwner: LocalAccount; records: ShopRecords } & IdentityOptions & ExecOptions) {
+  const plan = await planSellerShop(input.client, input.ensOwner, input.records, { subnameOwner: input.ownerWallet });
   const txs = await executeSteps(input.client, plan.steps, input);
-  return { txs, info: plan.info };
+  let identity: IdentityResult | null = null;
+  const handover = !!input.ownerWallet && !isAddressEqual(input.ownerWallet, input.ensOwner.address);
+  if (handover || input.register8004) identity = await establishIdentity(input);
+  return { txs: [...txs, ...(identity?.txs ?? [])], info: { ...plan.info, ...(identity?.info ?? {}) }, identity };
 }
 
 /**
@@ -187,16 +266,31 @@ export async function publishProduct(input: { client: PublicClient; ensOwner: Lo
   return { txs, info: plan.info, alreadySet: !write, recordedAt: write ? write.blockTime : Math.floor(Date.now() / 1000) };
 }
 
-/** Dry run of the whole shop (seller records and product) against live Sepolia. Sends nothing. */
-export async function simulateShop(input: { client: PublicClient; ensOwner: LocalAccount; records: ShopRecords; slug: string; deliverable: Hex }): Promise<RunResult & { steps: Step[] }> {
-  const seller = await planSellerShop(input.client, input.ensOwner, input.records);
+/**
+ * Dry run of the whole shop (seller records, product, and with the identity options the
+ * handover, ERC-8004 registration and ENSIP-25 record) against live Sepolia. Sends nothing.
+ */
+export async function simulateShop(
+  input: { client: PublicClient; ensOwner: LocalAccount; records: ShopRecords; slug: string; deliverable: Hex } & IdentityOptions,
+): Promise<RunResult & { steps: Step[]; agentId: bigint | null }> {
+  const { client, ensOwner, records } = input;
+  const seller = await planSellerShop(client, ensOwner, records, { subnameOwner: input.ownerWallet });
   const product = await planProduct(
-    input.client,
-    input.ensOwner,
-    { parentLabel: input.records.parentLabel, label: input.records.label, slug: input.slug, deliverable: input.deliverable },
+    client,
+    ensOwner,
+    { parentLabel: records.parentLabel, label: records.label, slug: input.slug, deliverable: input.deliverable },
     { sellerSimulated: true },
   );
   const steps = [...seller.steps, ...product.steps];
-  const r = await simulatePlan(input.client, steps);
-  return { ...r, steps };
+  let agentId: bigint | null = null;
+  const handover = !!input.ownerWallet && !isAddressEqual(input.ownerWallet, ensOwner.address);
+  if (handover || input.register8004) {
+    const resolver = await sellerResolverAddress(client, ensOwner.address, shopName(records.parentLabel, records.label));
+    const shopSimulated = !(await hasCode(client, resolver)) || (await labelOwner(client, ensOwner.address, records.parentLabel, records.label)) === null;
+    const id = await planShopIdentity(identityInput(client, ensOwner, records, { productSlug: input.slug, ...input }, input.agentId ?? null, shopSimulated));
+    agentId = id.agentId;
+    steps.push(...id.steps);
+  }
+  const r = await simulatePlan(client, steps);
+  return { ...r, steps, agentId };
 }

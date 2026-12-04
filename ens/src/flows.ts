@@ -236,6 +236,11 @@ export type SellerInput = {
   parentSimulated: boolean;
   /** Extra text records written with the others (for example `levly.owner` of a hosted shop). */
   extraTexts?: Record<string, string>;
+  /**
+   * Account that receives the subname token (and its roles) at registration; defaults to
+   * `sellerOwner`. Hosted shops pass the shop owner's wallet so Levly never holds the name.
+   */
+  subnameOwner?: Address;
 };
 
 export async function userRegistryAddress(client: PublicClient, ensOwner: Address, parentName: string): Promise<Address> {
@@ -275,6 +280,13 @@ export async function sellerSteps(input: SellerInput): Promise<{ steps: Step[]; 
   const resolver = await predictProxy(client, sellerOwner.address, resolverSalt);
   const resolverDeployed = await hasCode(client, resolver);
   info.sellerResolver = `${resolver} (${resolverDeployed ? "deployed" : "predicted CREATE2 address"})`;
+  // After an ownership handover (identity.ts) the deploying key no longer holds root record
+  // roles: the records belong to the shop owner and are left as they are.
+  const handedOver =
+    resolverDeployed &&
+    !(await client.readContract({ address: resolver, abi: resolverAbi, functionName: "hasRoles", args: [0n, ResolverRoles.SET_TEXT | ResolverRoles.SET_ADDRESS, sellerOwner.address] }));
+  if (handedOver) info.records = "handed over to the shop owner; not rewritten";
+  const subnameOwner = input.subnameOwner ?? sellerOwner.address;
   const recordCalls = [
     setAddressCall(sellerName, ETH_COIN, signer),
     setAddressCall(sellerName, HEDERA_TESTNET_COIN_TYPE, levly),
@@ -284,7 +296,7 @@ export async function sellerSteps(input: SellerInput): Promise<{ steps: Step[]; 
   ];
   if (!resolverDeployed) {
     steps.push(deployResolverStep(`Deploy seller PermissionedResolver at ${resolver} with records`, sellerOwner, resolverSalt, sellerOwner.address, recordCalls));
-  } else {
+  } else if (!handedOver) {
     steps.push({ kind: "call", title: `Update seller records on ${resolver} (multicall)`, from: sellerOwner, to: resolver, abi: resolverAbi, functionName: "multicall", args: [recordCalls] });
   }
 
@@ -295,17 +307,20 @@ export async function sellerSteps(input: SellerInput): Promise<{ steps: Step[]; 
   if (isAddressEqual(subOwner, zeroAddress)) {
     steps.push({
       kind: "call",
-      title: `Register ${sellerName} (owner ${sellerOwner.address}, resolver ${resolver})`,
+      title: `Register ${sellerName} (owner ${subnameOwner}, resolver ${resolver})`,
       from: ensOwner,
       to: registry,
       abi: registryAbi,
       functionName: "register",
-      args: [sellerLabel, sellerOwner.address, zeroAddress, resolver, SUBNAME_OWNER_ROLES, MAX_UINT64],
+      args: [sellerLabel, subnameOwner, zeroAddress, resolver, SUBNAME_OWNER_ROLES, MAX_UINT64],
     });
   } else {
-    if (!isAddressEqual(subOwner, sellerOwner.address)) throw new Error(`${sellerName} is owned by ${subOwner}, not ${sellerOwner.address}`);
+    if (!isAddressEqual(subOwner, sellerOwner.address) && !isAddressEqual(subOwner, subnameOwner)) {
+      throw new Error(`${sellerName} is owned by ${subOwner}, not ${subnameOwner}`);
+    }
     const currentRes = await client.readContract({ address: registry, abi: registryAbi, functionName: "getResolver", args: [sellerLabel] });
     if (!isAddressEqual(currentRes, resolver)) {
+      if (!isAddressEqual(subOwner, sellerOwner.address)) throw new Error(`${sellerName} points at ${currentRes}; only its owner ${subOwner} can change that`);
       steps.push({ kind: "call", title: `Point ${sellerName} at ${resolver}`, from: sellerOwner, to: registry, abi: registryAbi, functionName: "setResolver", args: [labelId(sellerLabel), resolver] });
     }
   }
@@ -316,6 +331,7 @@ export async function sellerSteps(input: SellerInput): Promise<{ steps: Step[]; 
     ? await client.readContract({ address: resolver, abi: resolverAbi, functionName: "hasRoles", args: [contextResource, ResolverRoles.SET_TEXT, signer] })
     : false;
   if (!alreadyGranted) {
+    if (handedOver) throw new Error(`${signer} has no ${TEXT_AGENT_CONTEXT} grant on ${resolver} and only the shop owner can grant it now`);
     steps.push({
       kind: "call",
       title: `Grant runtime key ${signer} setText rights for "${TEXT_AGENT_CONTEXT}" only`,
@@ -328,11 +344,13 @@ export async function sellerSteps(input: SellerInput): Promise<{ steps: Step[]; 
   }
 
   // 5. Checks: records resolve through the Universal Resolver; the runtime key's scope
-  steps.push(urAddrRead(sellerName, ETH_COIN, signer));
-  steps.push(urAddrRead(sellerName, HEDERA_TESTNET_COIN_TYPE, levly));
-  steps.push(urTextRead(sellerName, TEXT_AGENT_ENDPOINT_WEB, endpoint));
-  steps.push(urTextRead(sellerName, TEXT_AGENT_CONTEXT, context));
-  for (const [k, v] of Object.entries(input.extraTexts ?? {})) steps.push(urTextRead(sellerName, k, v));
+  // (after a handover the owner may have changed them, so the values are shown, not enforced)
+  const want = <T>(v: T) => (handedOver ? undefined : v);
+  steps.push(urAddrRead(sellerName, ETH_COIN, want(signer)));
+  steps.push(urAddrRead(sellerName, HEDERA_TESTNET_COIN_TYPE, want(levly)));
+  steps.push(urTextRead(sellerName, TEXT_AGENT_ENDPOINT_WEB, want(endpoint)));
+  steps.push(urTextRead(sellerName, TEXT_AGENT_CONTEXT, want(context)));
+  for (const [k, v] of Object.entries(input.extraTexts ?? {})) steps.push(urTextRead(sellerName, k, want(v)));
   steps.push(...runtimeScopeProbes(resolver, sellerName, signer));
   return { steps, info };
 }
