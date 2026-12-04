@@ -14,6 +14,7 @@ import { publicClient } from "@/lib/levly/wallet";
 import { shopReason } from "@/lib/levly/format";
 import { ReleaseButton, type Tip } from "./actions";
 import { readJob, rememberedJobs, type Dep } from "./buy";
+import { MyShopNames } from "./ens";
 import { StatusChip } from "./shop";
 import { Btn, countdown, fmt6, TxLink, TxStatus, useChainClock, useRun, useWallet, WalletHint } from "./wallet";
 
@@ -130,7 +131,7 @@ function Claim({ dep }: { dep: Dep }) {
   if (credit == null || (credit === 0n && run.state.status === "idle")) return null;
   return (
     <div className="cs-step-actions cs-gap" data-testid="claim">
-      <span>{credit > 0n ? `${fmt6(credit)} test USDC is waiting for you to claim (a payout that could not be sent directly).` : "Nothing left to claim."}</span>
+      <span>{credit > 0n ? `${fmt6(credit)} test USDC is waiting for you to claim.` : "Nothing left to claim."}</span>
       <Btn primary disabled={credit === 0n || !w.onHedera} busy={run.busy} onClick={() => void run.run(async () => { const r = await w.send({ address: dep.levly, abi: levlyAbi, functionName: "claim", args: [] }, run.onHash); void load(); return r; })}>Claim</Btn>
       <TxStatus state={run.state} />
     </div>
@@ -205,7 +206,7 @@ function MyShops({ dep, features }: { dep: Dep; features: AccountFeatures }) {
   }, [load]);
 
   if (!w.account) return <p className="cs-muted cs-pad">Connect a wallet to see the shops it opened.</p>;
-  if (err) return <p className="cs-error">The shop service could not be read: {err}</p>;
+  if (err) return <p className="cs-error">Your shops could not be read right now. Try again in a moment.</p>;
   if (!data) return <p className="cs-muted cs-pad">Reading your shops...</p>;
   if (data.shops.length === 0) return <p className="cs-muted cs-pad">This wallet has not opened a shop. <Link className="cs-link" href="/console/sell">Open one from Sell.</Link></p>;
   return (
@@ -230,8 +231,8 @@ function MyShops({ dep, features }: { dep: Dep; features: AccountFeatures }) {
             <footer className="cs-shop-foot">
               <Link className="cs-btn cs-btn-primary" href={s.status === "live" ? `/console/buy?shop=${s.label}&product=${s.product.slug}` : `/console/shops/${s.label}`}>{s.status === "live" ? "Open shop" : "Setup progress"}</Link>
               <Link className="cs-btn" href={`/console/shops/${s.label}`}>Payouts</Link>
-              <Link className="cs-btn" href="/console/ens">Manage name</Link>
-              <a className="cs-link" href={ensAppUrl(s.ensName)} target="_blank" rel="noopener">ENS app</a>
+              <a className="cs-btn" href="#shop-names">Edit name</a>
+              <a className="cs-link" href={ensAppUrl(s.ensName)} target="_blank" rel="noopener">View on ENS</a>
             </footer>
           </article>
         );
@@ -279,7 +280,7 @@ export function AccountApp({ dep, features }: { dep: Dep; features: AccountFeatu
         ) : !data ? (
           <p className="cs-muted cs-pad">Reading your purchases...</p>
         ) : data.sales.length === 0 ? (
-          <p className="cs-muted cs-pad">Nothing bought from this wallet yet. <Link className="cs-link" href="/console/market">Find something in the marketplace.</Link></p>
+          <p className="cs-muted cs-pad">Nothing bought from this wallet yet. <Link className="cs-link" href="/console/market">Browse shops.</Link></p>
         ) : (
           <div className="cs-table-wrap">
             <table className="cs-table cs-table-stack">
@@ -306,11 +307,11 @@ export function AccountApp({ dep, features }: { dep: Dep; features: AccountFeatu
 
       <div className="cs-row-head cs-gap">
         <h2 className="cs-section-title">Finder fees</h2>
-        <Link className="cs-btn" href="/console?metric=fees">Earn more</Link>
+        <Link className="cs-btn" href="/console?metric=fees">How to earn</Link>
       </div>
       <div className="cs-board cs-board-flow" data-testid="my-fees">
         {!data || data.finder.length === 0 ? (
-          <p className="cs-muted cs-pad">No finder fees yet. Post a lower signed quote to refund earlier buyers and earn {features.feeBps / 100}% of those refunds.</p>
+          <p className="cs-muted cs-pad">No finder fees yet. Post a lower price a seller signed and you earn {features.feeBps / 100}% of the refunds it causes.</p>
         ) : (
           <div className="cs-table-wrap">
             <table className="cs-table">
@@ -346,6 +347,12 @@ export function AccountApp({ dep, features }: { dep: Dep; features: AccountFeatu
       <div className="cs-board cs-board-flow" data-testid="my-shops">
         <MyShops dep={dep} features={features} />
       </div>
+
+      <div className="cs-row-head cs-gap" id="shop-names">
+        <h2 className="cs-section-title">Shop names</h2>
+        <Link className="cs-btn" href="/console/ens">Check any name</Link>
+      </div>
+      <MyShopNames />
     </>
   );
 }

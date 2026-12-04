@@ -1,7 +1,7 @@
 "use client";
-// ENS page: the connected wallet's shop names with their records, each editable with a real
+// Shop names: the connected wallet's shop names with their records, each editable with a real
 // Sepolia transaction signed by the owner's wallet (simulated first, reverts in plain words),
-// and a lookup that checks any name the way a buyer agent does.
+// and a lookup that checks any name the way a buyer agent does. My account shows the first part.
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { BaseError, createPublicClient, createWalletClient, custom, decodeErrorResult, getAddress, isAddress, type Abi, type Address, type Hex } from "viem";
@@ -101,7 +101,7 @@ function RecordEdit({ r, after, label, current, placeholder, valid, call, hint, 
     <div className="cs-ensrow" data-testid={testId}>
       <div className="cs-ensrow-head">
         <span className="cs-k">{label}</span>
-        <span className="cs-mono cs-break">{current ?? "not set"}</span>
+        <span className="cs-mono cs-break" title={current ?? undefined}>{current ? (current.startsWith("0x") ? shortHex(current, 10, 6) : current) : "not set"}</span>
       </div>
       <div className="cs-step-actions">
         <input className="cs-input" value={v} onChange={(e) => setV(e.target.value.trim())} placeholder={placeholder} aria-label={`New ${label.toLowerCase()}`} disabled={!can} />
@@ -182,8 +182,8 @@ function ShopName({ shop }: { shop: ShopSummary }) {
       ) : (
         <>
           <Checks r={r} />
-          <RecordEdit r={r} after={after} testId="edit-key" label="Signing key" current={r.signer} placeholder="0x... new signing key" valid={(v) => isAddress(v)} call={(v) => ["setAddress", [dnsEncode(r.name), 60n, getAddress(v)]]} hint="Quotes must be signed by this key. Change it only if you run your own seller agent; the hosted agent's quotes stop verifying." />
-          <RecordEdit r={r} after={after} testId="edit-endpoint" label="Agent web address" current={r.endpoint} placeholder="https://your-agent.example/path" valid={(v) => /^https:\/\/[^\s]+$/.test(v)} call={(v) => ["setText", [dnsEncode(r.name), TEXT_ENDPOINT, v]]} hint="Buyer agents talk to your seller agent at this address." />
+          <RecordEdit r={r} after={after} testId="edit-key" label="Signing key" current={r.signer} placeholder="New signing key address" valid={(v) => isAddress(v)} call={(v) => ["setAddress", [dnsEncode(r.name), 60n, getAddress(v)]]} hint="Prices must be signed by this key. Change it only if you run your own seller agent." />
+          <RecordEdit r={r} after={after} testId="edit-endpoint" label="Seller agent address" current={r.endpoint} placeholder="https://your-agent.example/path" valid={(v) => /^https:\/\/[^\s]+$/.test(v)} call={(v) => ["setText", [dnsEncode(r.name), TEXT_ENDPOINT, v]]} hint="Buyer agents talk to your seller agent at this address." />
           <ActionRow
             r={r}
             after={after}
@@ -213,13 +213,11 @@ function ShopName({ shop }: { shop: ShopSummary }) {
   );
 }
 
-export function EnsApp() {
+/** The connected wallet's shop names, each with its records and the edits its owner can make. */
+export function MyShopNames() {
   const w = useWallet();
   const [shops, setShops] = useState<ShopSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [q, setQ] = useState("alpha.levly.eth");
-  const [name, setName] = useState<string | null>(null);
-  const look = useReport(name, null);
 
   useEffect(() => {
     if (!w.account) return setShops(null);
@@ -234,41 +232,56 @@ export function EnsApp() {
   }, [w.account]);
 
   return (
+    <div className="cs-board cs-board-flow" data-testid="my-names">
+      {!w.account ? (
+        <p className="cs-muted cs-pad">Connect the wallet that opened your shop to edit its name.</p>
+      ) : err ? (
+        <p className="cs-error">Your shops could not be read right now. Try again in a moment.</p>
+      ) : shops == null ? (
+        <p className="cs-muted cs-pad">Reading your shops...</p>
+      ) : shops.length === 0 ? (
+        <p className="cs-muted cs-pad">No open shop yet. Opening a shop gives you a name like yourshop.levly.eth. <Link className="cs-link" href="/console/sell">Open a shop</Link></p>
+      ) : (
+        <div className="cs-shops cs-shops-wide">
+          {shops.map((s) => (
+            <ShopName key={s.label} shop={s} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Runs the checks a buyer agent runs on any shop name. */
+export function NameLookup() {
+  const [q, setQ] = useState("alpha.levly.eth");
+  const [name, setName] = useState<string | null>(null);
+  const look = useReport(name, null);
+  return (
+    <div className="cs-board cs-board-flow" data-testid="lookup">
+      <p className="cs-note">Runs the same checks a buyer agent runs before it pays.</p>
+      <form
+        className="cs-chat-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setName(q.trim().toLowerCase() || null);
+        }}
+      >
+        <input className="cs-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="name.levly.eth" aria-label="Shop name" spellCheck={false} data-testid="lookup-input" />
+        <Btn primary busy={look.busy} onClick={() => setName(q.trim().toLowerCase() || null)} testId="lookup-go">Check</Btn>
+      </form>
+      {look.r && (look.r.error ? <p className="cs-error">{look.r.error}</p> : <div className="cs-gap"><Checks r={look.r} /></div>)}
+    </div>
+  );
+}
+
+export function EnsApp() {
+  return (
     <>
       <h2 className="cs-section-title">Your shop names</h2>
-      <div className="cs-board cs-board-flow" data-testid="my-names">
-        {!w.account ? (
-          <p className="cs-muted cs-pad">Connect the wallet that opened your shop. You own its name and can change its records here with Sepolia transactions.</p>
-        ) : err ? (
-          <p className="cs-error">Your shops could not be read: {err}</p>
-        ) : shops == null ? (
-          <p className="cs-muted cs-pad">Reading your shops...</p>
-        ) : shops.length === 0 ? (
-          <p className="cs-muted cs-pad">This wallet owns no shop name yet. Opening a shop registers one, such as yourshop.levly.eth, owned by your wallet. <Link className="cs-link" href="/console/sell">Open a shop</Link></p>
-        ) : (
-          <div className="cs-shops cs-shops-wide">
-            {shops.map((s) => (
-              <ShopName key={s.label} shop={s} />
-            ))}
-          </div>
-        )}
-      </div>
-
+      <MyShopNames />
       <h2 className="cs-section-title cs-gap">Check any name</h2>
-      <div className="cs-board cs-board-flow" data-testid="lookup">
-        <p className="cs-note">Runs the checks a buyer agent runs before it pays: who signs the quotes, which Levly contract it settles on, whether each file matches its fingerprint, and whether the name is linked to its agent registration.</p>
-        <form
-          className="cs-chat-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setName(q.trim().toLowerCase() || null);
-          }}
-        >
-          <input className="cs-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="name.levly.eth" aria-label="ENS name" spellCheck={false} data-testid="lookup-input" />
-          <Btn primary busy={look.busy} onClick={() => setName(q.trim().toLowerCase() || null)} testId="lookup-go">Check</Btn>
-        </form>
-        {look.r && (look.r.error ? <p className="cs-error">{look.r.error}</p> : <div className="cs-gap"><Checks r={look.r} /></div>)}
-      </div>
+      <NameLookup />
     </>
   );
 }

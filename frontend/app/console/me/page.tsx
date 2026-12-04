@@ -9,11 +9,11 @@ export default async function MePage() {
   const [dep, f] = await Promise.all([loadDeploymentView(), levlyFeatures()]);
   return (
     <>
-      <PageHead title="My shops and purchases" sub="Everything your connected wallet bought and sold, and what you can do about each: download, settle or reject, collect refunds and fees, and manage your shops." />
+      <PageHead title="My account" sub="What your wallet bought and sold, the refunds and fees you got, and your shops." />
       {dep ? (
         <AccountApp dep={dep} features={{ bindPayout: f.bindPayout, claim: f.claim, tip: f.keeperTipBps > 0 ? { bps: f.keeperTipBps, delay: f.keeperDelay } : null, feeBps: f.finderFeeBps || dep.finderFeeBps }} />
       ) : (
-        <p className="cs-error">The deployment is not configured.</p>
+        <p className="cs-error">The console is not set up yet.</p>
       )}
     </>
   );

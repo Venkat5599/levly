@@ -4,7 +4,7 @@ import { EnsApp } from "@/components/console/ens";
 export default function EnsPage() {
   return (
     <>
-      <PageHead title="Manage your shop name" sub="Your shop's ENS name tells every buyer agent who signs your prices, where your seller agent lives and which file you sell. Change those records here with your own wallet, or check any name." />
+      <PageHead title="Shop names" sub="Edit your shop name, or check that any shop name is set up correctly." back={{ href: "/console/me", label: "My account" }} />
       <EnsApp />
     </>
   );
