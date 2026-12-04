@@ -250,3 +250,13 @@ describe("config", () => {
   });
 });
 
+
+import { scheduleDecision as _scheduleDecision } from "../src/seller/watcher";
+describe("scheduleDecision with a schedule margin", () => {
+  const sale = (releaseAt: bigint) => ({ status: "Completed", releaseAt } as never);
+  test("a schedule a few seconds after the cluster counts as covering it", () => {
+    expect(_scheduleDecision([sale(1000n)], 900n, [])).toBe(1001n);
+    expect(_scheduleDecision([sale(1000n)], 900n, [1005n])).toBeNull();
+    expect(_scheduleDecision([sale(1000n), sale(1200n)], 900n, [1005n])).toBe(1201n);
+  });
+});

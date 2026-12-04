@@ -108,7 +108,8 @@ export function scheduleDecision(sales: Sale[], now: bigint, scheduledAts: Itera
   const latest = releaseCluster(sales);
   if (latest === 0n || latest + 1n <= now) return null;
   const at = latest + 1n;
-  for (const a of scheduledAts) if (a === at) return null;
+  // A schedule at or after cluster + 1 covers the cluster (v4 adds a margin of a few seconds).
+  for (const a of scheduledAts) if (a >= at) return null;
   return at;
 }
 
