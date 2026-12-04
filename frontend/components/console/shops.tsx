@@ -32,17 +32,17 @@ export function ShopCard({ c }: { c: MarketCard }) {
       </div>
       <footer className="cs-shop-foot">
         {live && c.product ? (
-          <Link className="cs-btn cs-btn-primary" href={`/console/buy?shop=${c.label}&product=${c.product.slug}`} prefetch={false} data-testid="buy">
-            Buy
-          </Link>
-        ) : null}
-        {c.hosted ? (
-          <Link className="cs-btn" href={`/console/shops/${c.label}`} prefetch={false}>
-            Shop details
+          <Link className="cs-btn cs-btn-primary" href={`/console/buy?shop=${c.label}&product=${c.product.slug}`} prefetch={false} data-testid="open-shop">
+            Open shop
           </Link>
         ) : (
-          <Link className="cs-btn" href={`/console/prove?shop=${c.label}${c.product ? `&product=${c.product.slug}` : ""}`} prefetch={false}>
-            Prove it
+          <Link className="cs-btn cs-btn-primary" href={`/console/shops/${c.label}`} prefetch={false} data-testid="open-shop">
+            {c.status === "failed" ? "See what went wrong" : "Watch it open"}
+          </Link>
+        )}
+        {c.hosted && live && (
+          <Link className="cs-btn" href={`/console/shops/${c.label}`} prefetch={false}>
+            Setup and payouts
           </Link>
         )}
       </footer>

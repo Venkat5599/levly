@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Board, Empty, PageHead } from "@/components/console/ui";
 import { ShopLive, ShopLoader } from "@/components/console/shop";
@@ -9,18 +9,7 @@ export default async function ShopPage({ params }: { params: Promise<{ label: st
   await connection();
   const { label } = await params;
   const back = { href: "/console/market", label: "Marketplace" };
-  if (label === "alpha") {
-    return (
-      <>
-        <PageHead title="alpha.levly.eth" sub="Levly's own demo seller. It is not a hosted shop, so it has no setup steps or payouts here." back={back} />
-        <Board>
-          <Empty>
-            <Link className="cs-btn cs-btn-primary" href="/console/buy?shop=alpha&product=report">Buy from alpha.levly.eth</Link>
-          </Empty>
-        </Board>
-      </>
-    );
-  }
+  if (label === "alpha") redirect("/console/buy?shop=alpha");
   let shop: Awaited<ReturnType<typeof fetchShop>> = null;
   let error: string | null = null;
   if (validLabel(label)) {
