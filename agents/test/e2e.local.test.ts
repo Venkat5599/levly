@@ -1,12 +1,17 @@
 // Local end-to-end: anvil, forge deploy with short parameters, local directory, the seller
 // server and watcher with SELLER_POLICY=fixed, three scripted buyers at 9, 7 and 5 in mode
-// on-unaware, one buyer in mode off, then evm_increaseTime and release.
+// on-unaware, one buyer in mode off, then evm_increaseTime and release. The hosted shop service
+// runs in the same server (local directory in place of ENS, anvil in place of Hedera): a shop
+// is created with POST /shops, funded, published and cooled for WINDOW; two buyers buy from
+// /s/<label> at 9 and 5 (refund 4), one buys in mode off, then release and the forwards of
+// every payout to the owner wallet.
 //
 //   bun run e2e:local      (needs anvil and forge on PATH or in ~/.foundry/bin)
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createPublicClient, createWalletClient, getAddress, http, parseUnits, sha256, type Address, type Hex, type PublicClient } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { createShopMessage } from "../src/shops/validate";
 import { bookIdOf, levlyAbi, levlyDomain, mockUsdcAbi, erc20Abi, quoteDigest, readBook, signQuote, toSale, fromWire } from "levly-sdk";
 import { startSeller } from "../src/seller/server";
 import { buyerSetup, postQuoteWithRetry, runPurchase, type PurchaseRecord } from "../src/buyer/run";
@@ -36,6 +41,11 @@ const CONTRACTS = path.join(ROOT, "contracts");
 const FOUNDRY_BIN = path.join(os.homedir(), ".foundry", "bin");
 const PATH_ENV = `${FOUNDRY_BIN}:${process.env.PATH ?? ""}`;
 const SELLER_NAME = "alpha.levly.eth";
+const SHOP_LABEL = "acme";
+const SHOP_NAME = `${SHOP_LABEL}.levly.eth`;
+const SHOP_FILE = new TextEncoder().encode("A hosted shop product: a short field guide, delivered as these exact bytes.\n");
+const shopOwner = privateKeyToAccount(generatePrivateKey());
+let sellerBase = "";
 
 let anvil: ReturnType<typeof Bun.spawn> | undefined;
 let rpcUrl = "";
@@ -135,11 +145,19 @@ beforeAll(async () => {
     SELLER_POLICY: "fixed",
     WATCHER_POLL_MS: "250",
     WATCHER_RELEASE_MS: "3600000",
+    SHOP_KEY_SECRET: "local end-to-end shop key secret",
+    SHOP_FUNDER_PRIVATE_KEY: ANVIL_KEYS[0],
+    SHOP_FUND_HBAR: "4",
+    PUBLIC_SELLER_BASE_URL: `http://127.0.0.1:${sellerPort}`,
+    SHOPS_FILE: path.join(tmp, "data", "shops.json"),
+    SHOP_RUNNER_MS: "250",
   });
+  sellerBase = `http://127.0.0.1:${sellerPort}`;
 }, 180_000);
 
 afterAll(() => {
   seller?.watcher.stop();
+  seller?.shops?.stop();
   seller?.server.stop(true);
   anvil?.kill();
   cleanupDeployArtifacts();
@@ -155,6 +173,67 @@ const buyerEnv = () => ({
 
 const bal = (a: Address) => client.readContract({ address: dep.token, abi: erc20Abi, functionName: "balanceOf", args: [a] }) as Promise<bigint>;
 const credit = (a: Address) => client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "credit", args: [a] }) as Promise<bigint>;
+
+type ShopView = {
+  status: string;
+  agent: Address;
+  liveAt: number | null;
+  deliverable: Hex;
+  endpoint: string;
+  stats: { jobsSubmitted: number; forwardsSent: number; forwardedTotal: string };
+  forwards: { status: string; hash?: Hex; amountUnits: string; to: Address; source: string }[];
+  steps: { funding: { hash: Hex | null; done: boolean }; directory: { kind: string; productDone: boolean } };
+};
+const shopView = async (label = SHOP_LABEL) => (await (await fetch(`${sellerBase}/shops/${label}`)).json()) as ShopView;
+
+test(
+  "POST /shops: validated, signed by the owner wallet, funded, published in the local directory, cooling for WINDOW",
+  async () => {
+    const issuedAt = Math.floor(Date.now() / 1000);
+    const message = createShopMessage({ label: SHOP_LABEL, fileSha256: sha256(SHOP_FILE), listPrice: "10", floorPrice: "3", issuedAt });
+    const body = {
+      ownerWallet: shopOwner.address,
+      ownerSignature: await shopOwner.signMessage({ message }),
+      issuedAt,
+      label: SHOP_LABEL,
+      product: { slug: "guide", title: "Field guide", summary: "A short guide.", listPrice: "10", floorPrice: "3", style: "plain", contentType: "text/plain" },
+      file: Buffer.from(SHOP_FILE).toString("base64"),
+    };
+    const post = (b: unknown) => fetch(`${sellerBase}/shops`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    expect((await post({ ...body, label: "alpha" })).status).toBe(400);
+    expect((await post({ ...body, product: { ...body.product, listPrice: "11" } })).status).toBe(401);
+    const res = await post(body);
+    expect(res.status).toBe(202);
+    const created = (await res.json()) as ShopView & { ensName: string };
+    expect(created.ensName).toBe(SHOP_NAME);
+    expect(created.endpoint).toBe(`${sellerBase}/s/${SHOP_LABEL}`);
+    expect((await post(body)).status).toBe(409);
+
+    let v = await shopView();
+    for (let i = 0; i < 200 && v.status !== "cooling" && v.status !== "live"; i++) {
+      expect(v.status).not.toBe("failed");
+      await Bun.sleep(100);
+      v = await shopView();
+    }
+    expect(v.status).toBe("cooling");
+    expect(v.steps.funding.done).toBe(true);
+    expect(v.steps.funding.hash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(v.steps.directory).toMatchObject({ kind: "local", productDone: true });
+    expect(await client.getBalance({ address: v.agent })).toBe(parseUnits("4", 18));
+    const dir = JSON.parse(fs.readFileSync(path.join(tmp, "directory.json"), "utf8"));
+    expect(dir.sellers[SHOP_NAME]).toMatchObject({ endpoint: `${sellerBase}/s/${SHOP_LABEL}`, signer: v.agent, levly: dep.levly });
+    expect(dir.products[`guide.${SHOP_NAME}`].deliverable).toBe(sha256(SHOP_FILE));
+    expect(v.liveAt).toBe(dir.products[`guide.${SHOP_NAME}`].updatedAt + 61);
+    const health = (await (await fetch(`${sellerBase}/s/${SHOP_LABEL}/health`)).json()) as { seller: Address; name: string; status: string; ownerWallet: Address };
+    expect(health).toMatchObject({ seller: v.agent, name: SHOP_NAME, status: "cooling", ownerWallet: shopOwner.address });
+    const offer = (await (await fetch(`${sellerBase}/s/${SHOP_LABEL}/offer/guide`)).json()) as { deliverable: Hex; seller: Address; listPrice: string };
+    expect(offer).toMatchObject({ deliverable: sha256(SHOP_FILE), seller: v.agent, listPrice: "10" });
+    expect(((await (await fetch(`${sellerBase}/health`)).json()) as { name: string }).name).toBe(SELLER_NAME);
+    const mine = (await (await fetch(`${sellerBase}/shops/by-owner/${shopOwner.address}`)).json()) as { shops: unknown[] };
+    expect(mine.shops.length).toBe(1);
+  },
+  60_000,
+);
 
 test(
   "three buyers at 9, 7, 5: refunds at once, finder fees accrued then paid at release, seller gets the rest",
@@ -286,4 +365,105 @@ test(
     expect(await post(fixed)()).toMatch(/^0x[0-9a-f]{64}$/);
   },
   60_000,
+);
+
+test(
+  "hosted shop: buyers at 9 and 5 from /s/<label> (refund 4), a mode-off buyer, release by the shop key, every payout forwarded to the owner wallet",
+  async () => {
+    // Buyers refuse the product until its record is WINDOW old.
+    let v = await shopView();
+    while (v.status !== "live") {
+      expect(v.status).toBe("cooling");
+      await Bun.sleep(500);
+      v = await shopView();
+    }
+    expect(Math.floor(Date.now() / 1000)).toBeGreaterThanOrEqual(v.liveAt!);
+    const agent = v.agent;
+    const buyers = ANVIL_KEYS.slice(1, 3).map((k) => privateKeyToAccount(k).address);
+    const start = await Promise.all([...buyers, agent, shopOwner.address].map(bal));
+    expect(start[3]).toBe(0n);
+
+    const recs: PurchaseRecord[] = [];
+    for (const [i, budget] of [[0, "9"], [1, "5"]] as const) {
+      const s = await buyerSetup(buyerEnv(), i);
+      recs.push(
+        await runPurchase({
+          ...s,
+          sellerName: SHOP_NAME,
+          productLabel: "guide",
+          persona: { name: `shop-buyer-${budget}`, budget, style: "scripted", brief: "local test" },
+          mode: "on-unaware",
+          pollMs: 250,
+          submitTimeoutMs: 60_000,
+          log: () => {},
+        }),
+      );
+    }
+    for (const r of recs) {
+      expect(r.error).toBeUndefined();
+      expect(r.delivery).toBe("settled");
+    }
+    expect(recs.map((r) => r.pricePaid)).toEqual([U("9"), U("5")].map(String));
+    expect(getAddress(fromWire(recs[0]!.quote!).quote.seller)).toBe(agent);
+    const sales = await Promise.all(recs.map(async (r) => toSale((await client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "saleOf", args: [BigInt(r.jobId!)] })) as never)));
+    expect(sales.map((s) => s.refunded)).toEqual([U("4"), 0n]);
+    expect(await bal(agent)).toBe(0n);
+
+    // Mode off on the same shop: direct transfer to the agent key, forwarded at once.
+    const off = await buyerSetup(buyerEnv(), 2);
+    const direct = await runPurchase({
+      ...off,
+      sellerName: SHOP_NAME,
+      productLabel: "guide",
+      persona: { name: "shop-buyer-off", budget: "6", style: "scripted", brief: "local test" },
+      mode: "off",
+      pollMs: 250,
+      log: () => {},
+    });
+    expect(direct.error).toBeUndefined();
+    expect(direct.delivery).toBe("direct");
+    expect(await bal(shopOwner.address)).toBe(U("6"));
+    expect(await bal(agent)).toBe(0n);
+
+    // Release past releaseAt, by the shop key; forwards follow right after.
+    await rpc("evm_increaseTime", [200]);
+    await rpc("evm_mine");
+    const releasedBefore = seller!.watcher.released.length;
+    await seller!.watcher.releaseTick();
+    expect(seller!.watcher.released.length).toBe(releasedBefore + 1);
+    const relTx = seller!.watcher.released.at(-1)!;
+    const relReceipt = await client.getTransactionReceipt({ hash: relTx });
+    expect(getAddress(relReceipt.from)).toBe(agent);
+    const after = await Promise.all(recs.map(async (r) => toSale((await client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "saleOf", args: [BigInt(r.jobId!)] })) as never)));
+    expect(after.map((s) => s.status)).toEqual(["Released", "Released"]);
+
+    // Owner: 4.6 (9 - 4 refund - 0.4 finder fee) + 5 + 6 direct. Agent keeps nothing.
+    expect(await bal(shopOwner.address)).toBe(U("15.6"));
+    expect(await bal(agent)).toBe(0n);
+    expect(await credit(agent)).toBe(0n);
+    const end = await Promise.all(buyers.map(async (b) => (await bal(b)) + (await credit(b))));
+    expect(end.map((e, i) => start[i]! - e)).toEqual([U("5"), U("4.6")]);
+    expect(await bal(dep.levly)).toBe(0n);
+
+    v = await shopView();
+    expect(v.stats.jobsSubmitted).toBe(2);
+    expect(v.stats.forwardsSent).toBe(3);
+    expect(v.stats.forwardedTotal).toBe("15.6");
+    expect(v.forwards.map((f) => [f.source, f.amountUnits, f.status, f.to])).toEqual([
+      ["direct", U("6").toString(), "sent", shopOwner.address],
+      ["release", U("4.6").toString(), "sent", shopOwner.address],
+      ["release", U("5").toString(), "sent", shopOwner.address],
+    ]);
+    for (const f of v.forwards) {
+      const r = await client.getTransactionReceipt({ hash: f.hash! });
+      expect(r.status).toBe("success");
+      expect(getAddress(r.from)).toBe(agent);
+    }
+
+    // A later poll sees the same Released events; nothing is forwarded twice.
+    await seller!.watcher.pollTick();
+    expect((await shopView()).forwards.length).toBe(3);
+    expect(await bal(shopOwner.address)).toBe(U("15.6"));
+  },
+  240_000,
 );
