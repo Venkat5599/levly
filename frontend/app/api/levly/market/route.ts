@@ -1,10 +1,10 @@
 import { connection } from "next/server";
-import { defaultSeller, loadMarket, validSellerName } from "@/lib/levly/market";
+import { loadMarket, pickSeller } from "@/lib/levly/market";
 
-/** GET /api/levly/market?seller=<ens name>: ENS records, products and deployment for the Buy page. */
+/** GET /api/levly/market?shop=<label or ens name> (or ?seller=): ENS records, products and deployment for the Buy page. */
 export async function GET(req: Request) {
   await connection();
-  const name = new URL(req.url).searchParams.get("seller") || defaultSeller();
-  if (!validSellerName(name)) return Response.json({ error: "bad_request", message: "seller must be an ENS name" }, { status: 400 });
+  const q = new URL(req.url).searchParams;
+  const { name } = pickSeller(q.get("shop") ?? "", q.get("seller") ?? "", "");
   return Response.json(await loadMarket(name), { headers: { "cache-control": "no-store" } });
 }
