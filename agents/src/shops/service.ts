@@ -6,7 +6,7 @@
 // to the owner wallet right after release. Between release and forward the service holds the
 // funds.
 
-import { formatUnits, getAddress, isAddress, parseUnits, sha256, type Address, type Hex } from "viem";
+import { formatUnits, getAddress, isAddress, parseUnits, sha256, zeroAddress, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { erc20Abi, levlyAbi } from "levly-sdk";
 import type { LevlyInfo, Signer } from "../chain";
@@ -190,7 +190,11 @@ export class ShopService {
     const tenant: Tenant = {
       signer,
       catalog,
-      onReleased: async (p) => void (await this.forwarder.record(label, { source: "release", jobId: p.jobId, paidTx: p.txHash, amount: p.amount })),
+      onReleased: async (p) => {
+        // With a bound payout wallet Levly paid the owner directly; nothing to forward.
+        if (await this.payoutBound(signer, info.levly)) return;
+        await this.forwarder.record(label, { source: "release", jobId: p.jobId, paidTx: p.txHash, amount: p.amount });
+      },
       onSubmitted: (jobId, hash) =>
         void store.update(label, (s) => {
           if (!s.jobs.some((j) => j.jobId === jobId.toString())) s.jobs.push({ jobId: jobId.toString(), submitTx: hash, at: this.now() });
@@ -352,9 +356,51 @@ export class ShopService {
     };
   }
 
+  /** True when `signer`'s seller key has a payout wallet bound in Levly (v4 and later). */
+  private async payoutBound(signer: Signer, levly: Address): Promise<boolean> {
+    try {
+      const p = (await signer.publicClient.readContract({ address: levly, abi: levlyAbi, functionName: "payoutOf", args: [signer.account.address] })) as Address;
+      return p !== zeroAddress;
+    } catch {
+      return false;
+    }
+  }
+
+  /** POST /shops/:label/payout {payout, deadline, signature}: the owner's signed binding,
+   *  submitted by the shop's agent key as Levly.bindPayout. Only the payout wallet itself can
+   *  produce the signature, so the service cannot point payouts anywhere else. */
+  private async bindPayout(req: Request, label: string): Promise<Response> {
+    const shop = this.o.store.get(label);
+    const rt = this.runtimes.get(label);
+    if (!shop || !rt) return json(404, { error: "unknown_shop", message: "no such shop, or it is not running yet" });
+    let b: { payout?: unknown; deadline?: unknown; signature?: unknown };
+    try {
+      b = (await req.json()) as typeof b;
+    } catch {
+      return json(400, { error: "bad_request", message: "body must be JSON" });
+    }
+    if (typeof b.payout !== "string" || !isAddress(b.payout) || typeof b.deadline !== "string" || !/^\d+$/.test(b.deadline) || typeof b.signature !== "string" || !/^0x[0-9a-fA-F]+$/.test(b.signature)) {
+      return json(400, { error: "bad_request", message: "payout, deadline and signature are required" });
+    }
+    const payout = getAddress(b.payout);
+    if (payout !== shop.ownerWallet) return json(403, { error: "not_owner", message: "payouts can only be bound to the wallet that opened this shop" });
+    const levly = this.o.info.levly;
+    const signer = rt.signer;
+    if (await this.payoutBound(signer, levly)) return json(409, { error: "already_bound", message: "this shop already sends payouts to a wallet" });
+    try {
+      const { hash } = await signer.tx.send({ address: levly, abi: levlyAbi, functionName: "bindPayout", args: [payout, BigInt(b.deadline), b.signature as Hex] });
+      this.o.store.update(label, (s) => void ((s as ShopRecord & { payoutBinding?: unknown }).payoutBinding = { payout, hash, at: this.now() }));
+      return json(200, { ok: true, payout, hash });
+    } catch (e) {
+      return json(400, { error: "bind_failed", message: (e as Error).message.split("\n")[0] });
+    }
+  }
+
   /** Routes /shops, /shops/:label and /shops/by-owner/:wallet. */
   async handle(req: Request, path: string, ip: string): Promise<Response> {
     if (path === "/shops" && req.method === "POST") return this.create(req, ip);
+    const bind = path.match(/^\/shops\/([a-z0-9-]+)\/payout$/);
+    if (bind && req.method === "POST") return this.bindPayout(req, bind[1]!);
     if (req.method !== "GET") return json(405, { error: "method_not_allowed", message: "use GET or POST /shops" });
     if (path === "/shops") return json(200, { shops: this.o.store.all().map((s) => this.summary(s)), custody: CUSTODY_NOTE });
     const owner = path.match(/^\/shops\/by-owner\/([^/]+)$/);
