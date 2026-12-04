@@ -1,0 +1,251 @@
+// Local end-to-end: anvil, forge deploy with short parameters, local directory, the seller
+// server and watcher with SELLER_POLICY=fixed, three scripted buyers at 9, 7 and 5 in mode
+// on-unaware, one buyer in mode off, then evm_increaseTime and release.
+//
+//   bun run e2e:local      (needs anvil and forge on PATH or in ~/.foundry/bin)
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createPublicClient, createWalletClient, getAddress, http, parseUnits, sha256, type Address, type Hex, type PublicClient } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { bookIdOf, levlyAbi, levlyDomain, mockUsdcAbi, erc20Abi, quoteDigest, readBook, toSale, fromWire } from "levly-sdk";
+import { startSeller } from "../src/seller/server";
+import { buyerSetup, runPurchase, type PurchaseRecord } from "../src/buyer/run";
+import { chainFor } from "../src/chain";
+
+const fs = process.getBuiltinModule("node:fs") as typeof import("node:fs");
+const path = process.getBuiltinModule("node:path") as typeof import("node:path");
+const os = process.getBuiltinModule("node:os") as typeof import("node:os");
+
+// Index 0 is anvil's default deployer key; the others are throwaway test keys funded with
+// anvil_setBalance below.
+const ANVIL_KEYS: Hex[] = [
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+  "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+  "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3f2bc42a8f7f1e4b",
+  "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",
+  "0x47e179ec197488593b187f80a00eb0da91f1b9e0b20ee15e6e2d5d5a1a1b1f20",
+  "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba",
+];
+// Chain id other than anvil's default so the deploy script does not overwrite a checked-in
+// deployments/31337.json; the files it writes for this chain are removed afterwards.
+const CHAIN_ID = 31338;
+const U = (s: string) => parseUnits(s, 6);
+
+const ROOT = path.resolve(import.meta.dir, "..", "..");
+const CONTRACTS = path.join(ROOT, "contracts");
+const FOUNDRY_BIN = path.join(os.homedir(), ".foundry", "bin");
+const PATH_ENV = `${FOUNDRY_BIN}:${process.env.PATH ?? ""}`;
+const SELLER_NAME = "alpha.levly.eth";
+
+let anvil: ReturnType<typeof Bun.spawn> | undefined;
+let rpcUrl = "";
+let tmp = "";
+let seller: Awaited<ReturnType<typeof startSeller>> | undefined;
+let client: PublicClient;
+let dep: { core: Address; levly: Address; token: Address };
+
+function freePort(): number {
+  const s = Bun.serve({ port: 0, fetch: () => new Response() });
+  const p = s.port!;
+  s.stop(true);
+  return p;
+}
+
+async function rpc(method: string, params: unknown[] = []) {
+  const res = await fetch(rpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  return ((await res.json()) as { result: unknown }).result;
+}
+
+function cleanupDeployArtifacts() {
+  for (const p of [
+    path.join(CONTRACTS, "deployments", `${CHAIN_ID}.json`),
+    path.join(CONTRACTS, "broadcast", "Deploy.s.sol", `${CHAIN_ID}`),
+    path.join(CONTRACTS, "cache", "Deploy.s.sol", `${CHAIN_ID}`),
+  ]) fs.rmSync(p, { recursive: true, force: true });
+}
+
+beforeAll(async () => {
+  const port = freePort();
+  rpcUrl = `http://127.0.0.1:${port}`;
+  anvil = Bun.spawn(["anvil", "--port", String(port), "--chain-id", String(CHAIN_ID), "--silent"], { env: { ...process.env, PATH: PATH_ENV }, stdout: "ignore", stderr: "ignore" });
+  for (let i = 0; ; i++) {
+    try {
+      if ((await rpc("eth_chainId")) !== undefined) break;
+    } catch {
+      // not up yet
+    }
+    if (i > 100) throw new Error("anvil did not start");
+    await Bun.sleep(100);
+  }
+
+  const deploy = Bun.spawnSync(["forge", "script", "script/Deploy.s.sol", "--rpc-url", rpcUrl, "--broadcast"], {
+    cwd: CONTRACTS,
+    env: {
+      ...process.env,
+      PATH: PATH_ENV,
+      DEPLOYER_PRIVATE_KEY: ANVIL_KEYS[0],
+      LEVLY_WINDOW: "60",
+      LEVLY_ACK_TIMEOUT: "30",
+      LEVLY_MAX_QUOTE_TTL: "60",
+      LEVLY_POST_GRACE: "10",
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (deploy.exitCode !== 0) throw new Error(`forge script failed:\n${deploy.stdout.toString()}\n${deploy.stderr.toString()}`);
+  const raw = JSON.parse(fs.readFileSync(path.join(CONTRACTS, "deployments", `${CHAIN_ID}.json`), "utf8"));
+  dep = { core: getAddress(raw.core), levly: getAddress(raw.levly), token: getAddress(raw.token) };
+  cleanupDeployArtifacts();
+
+  const chain = await chainFor(rpcUrl);
+  client = createPublicClient({ chain, transport: http(rpcUrl) }) as PublicClient;
+
+  // Gas money for every test account, then the open-mint token to the buyers.
+  for (const k of ANVIL_KEYS.slice(1)) await rpc("anvil_setBalance", [privateKeyToAccount(k).address, "0x56BC75E2D63100000"]);
+  const deployer = createWalletClient({ chain, transport: http(rpcUrl), account: privateKeyToAccount(ANVIL_KEYS[0]!) });
+  for (const k of ANVIL_KEYS.slice(1, 5)) {
+    const hash = await deployer.writeContract({ address: dep.token, abi: mockUsdcAbi, functionName: "mint", args: [privateKeyToAccount(k).address, U("100")] });
+    await client.waitForTransactionReceipt({ hash });
+  }
+
+  // Products and local directory in a scratch folder.
+  tmp = fs.mkdtempSync(path.join(process.env.TMPDIR ?? os.tmpdir(), "levly-e2e-"));
+  const products = path.join(tmp, "products");
+  fs.mkdirSync(products);
+  const base = fs.readFileSync(path.join(import.meta.dir, "..", "products", "report.md"));
+  fs.writeFileSync(path.join(products, "report.md"), base);
+  fs.writeFileSync(path.join(products, "report-off.md"), Buffer.concat([base, Buffer.from("\nEdition: off.\n")]));
+  const sellerPort = freePort();
+  const directory = {
+    sellers: { [SELLER_NAME]: { endpoint: `http://127.0.0.1:${sellerPort}`, signer: privateKeyToAccount(ANVIL_KEYS[5]!).address, levly: dep.levly } },
+    products: {
+      [`report.${SELLER_NAME}`]: { deliverable: sha256(new Uint8Array(base)) },
+      [`report-off.${SELLER_NAME}`]: { deliverable: sha256(new Uint8Array(fs.readFileSync(path.join(products, "report-off.md")))) },
+    },
+  };
+  fs.writeFileSync(path.join(tmp, "directory.json"), JSON.stringify(directory, null, 2));
+
+  seller = await startSeller({
+    HEDERA_RPC_URL: rpcUrl,
+    SELLER_PRIVATE_KEY: ANVIL_KEYS[5],
+    SELLER_ENS_NAME: SELLER_NAME,
+    SELLER_PORT: String(sellerPort),
+    LEVLY_DIRECTORY: `local:${path.join(tmp, "directory.json")}`,
+    PRODUCTS_DIR: products,
+    SELLER_POLICY: "fixed",
+    WATCHER_POLL_MS: "250",
+    WATCHER_RELEASE_MS: "3600000",
+  });
+}, 180_000);
+
+afterAll(() => {
+  seller?.watcher.stop();
+  seller?.server.stop(true);
+  anvil?.kill();
+  cleanupDeployArtifacts();
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+const buyerEnv = () => ({
+  HEDERA_RPC_URL: rpcUrl,
+  BUYER_PRIVATE_KEYS: ANVIL_KEYS.slice(1, 5).join(","),
+  LEVLY_DIRECTORY: `local:${path.join(tmp, "directory.json")}`,
+  BUYER_POLICY: "scripted",
+});
+
+const bal = (a: Address) => client.readContract({ address: dep.token, abi: erc20Abi, functionName: "balanceOf", args: [a] }) as Promise<bigint>;
+const credit = (a: Address) => client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "credit", args: [a] }) as Promise<bigint>;
+
+test(
+  "three buyers at 9, 7, 5: refunds at once, finder fees accrued then paid at release, seller gets the rest",
+  async () => {
+    const sellerAddr = privateKeyToAccount(ANVIL_KEYS[5]!).address;
+    const budgets = ["9", "7", "5"];
+    const buyers = ANVIL_KEYS.slice(1, 4).map((k) => privateKeyToAccount(k).address);
+    const start = await Promise.all([...buyers, sellerAddr].map(bal));
+
+    const recs: PurchaseRecord[] = [];
+    for (let i = 0; i < 3; i++) {
+      const s = await buyerSetup(buyerEnv(), i);
+      recs.push(
+        await runPurchase({
+          ...s,
+          sellerName: SELLER_NAME,
+          productLabel: "report",
+          persona: { name: `buyer-${budgets[i]}`, budget: budgets[i]!, style: "scripted", brief: "local test" },
+          mode: "on-unaware",
+          pollMs: 250,
+          submitTimeoutMs: 60_000,
+          log: () => {},
+        }),
+      );
+    }
+    for (const r of recs) {
+      expect(r.error).toBeUndefined();
+      expect(r.delivery).toBe("settled");
+      expect(r.steps.some((s) => s.name.startsWith("postQuote"))).toBe(true);
+    }
+    expect(recs.map((r) => r.pricePaid)).toEqual([U("9"), U("7"), U("5")].map(String));
+
+    // SDK digest equals the contract's quoteDigest.
+    const q = fromWire(recs[0]!.quote!);
+    const onchain = await client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "quoteDigest", args: [q.quote] });
+    expect(onchain).toBe(quoteDigest(levlyDomain(CHAIN_ID, dep.levly), q.quote));
+
+    // Refunds landed at once; floors levelled to 5; fees only accrued so far.
+    const sales = await Promise.all(recs.map(async (r) => toSale((await client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "saleOf", args: [BigInt(r.jobId!)] })) as never)));
+    expect(sales.map((s) => s.status)).toEqual(["Completed", "Completed", "Completed"]);
+    expect(sales.map((s) => s.floor)).toEqual([U("5"), U("5"), U("5")]);
+    expect(sales.map((s) => s.refunded)).toEqual([U("4"), U("2"), 0n]);
+    const mid = await Promise.all(buyers.map(async (b) => (await bal(b)) + (await credit(b))));
+    expect(mid.map((m, i) => start[i]! - m)).toEqual([U("5"), U("5"), U("5")]);
+    expect(await bal(sellerAddr)).toBe(start[3]!);
+    const accr = (await client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "accrualsOf", args: [BigInt(recs[0]!.jobId!)] })) as { finder: Address; amount: bigint }[];
+    expect(accr.map((a) => [getAddress(a.finder), BigInt(a.amount)])).toEqual([
+      [buyers[1], U("0.2")],
+      [buyers[2], U("0.2")],
+    ]);
+
+    // Release after releaseAt.
+    const book = await readBook(client, dep.levly, bookIdOf(sellerAddr, q.quote.deliverable));
+    expect(book.sales.length).toBe(3);
+    await rpc("evm_increaseTime", [200]);
+    await rpc("evm_mine");
+    await seller!.watcher.releaseTick();
+    expect(seller!.watcher.released.length).toBe(1);
+    const after = await Promise.all(recs.map(async (r) => toSale((await client.readContract({ address: dep.levly, abi: levlyAbi, functionName: "saleOf", args: [BigInt(r.jobId!)] })) as never)));
+    expect(after.map((s) => s.status)).toEqual(["Released", "Released", "Released"]);
+
+    const end = await Promise.all(buyers.map(async (b) => (await bal(b)) + (await credit(b))));
+    // net cost: 9-4 = 5; 7-2-0.2 = 4.8; 5-0.4 = 4.6
+    expect(end.map((e, i) => start[i]! - e)).toEqual([U("5"), U("4.8"), U("4.6")]);
+    const sellerEnd = (await bal(sellerAddr)) + (await credit(sellerAddr));
+    expect(sellerEnd - start[3]!).toBe(U("14.4"));
+    expect(await bal(dep.levly)).toBe(0n);
+  },
+  180_000,
+);
+
+test(
+  "mode off: no signed quote, direct transfer, POST /direct returns the bytes",
+  async () => {
+    const s = await buyerSetup(buyerEnv(), 3);
+    const sellerAddr = privateKeyToAccount(ANVIL_KEYS[5]!).address;
+    const before = await bal(sellerAddr);
+    const r = await runPurchase({
+      ...s,
+      sellerName: SELLER_NAME,
+      productLabel: "report-off",
+      persona: { name: "buyer-off", budget: "6", style: "scripted", brief: "local test" },
+      mode: "off",
+      pollMs: 250,
+      log: () => {},
+    });
+    expect(r.error).toBeUndefined();
+    expect(r.delivery).toBe("direct");
+    expect(r.quotesReceived.length).toBe(0);
+    expect(r.steps.map((x) => x.name)).toEqual(["transfer"]);
+    expect((await bal(sellerAddr)) - before).toBe(U("6"));
+  },
+  60_000,
+);
