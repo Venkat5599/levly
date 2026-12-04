@@ -1,17 +1,22 @@
 {
   "chainId": 296,
-  "core": "0x7f472BE96Dff85856f2b2D0f220E388b59a92936",
-  "deployBlock": 43889984,
-  "deployTimestamp": 1796325662,
-  "levly": "0x2487BF830A40978E62E3B0f43B40594A141a6a6D",
+  "core": "0x20246f39Fb42A94F3c49c78808BEFccBc14dE5Ea",
+  "deployBlock": 43922691,
+  "deployTimestamp": 1796392704,
+  "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc",
   "params": {
     "ackTimeout": 600,
     "finderFeeBps": 1000,
+    "keeperTipBps": 10,
+    "keeperTipCap": 50000,
     "maxQuoteTtl": 600,
     "minJobLifetime": 3600,
     "postGrace": 300,
+    "scheduleMargin": 5,
     "scheduleService": "0x000000000000000000000000000000000000016B",
+    "scheduledReleaseGas": 3000000,
     "window": 900
   },
-  "token": "0x0a89c896765960c873D243bfD08f3e9A8d85DEBf"
+  "token": "0x470770BB48142e9391a9611Df99Ce6c6fC58Ee26",
+  "version": 4
 }
