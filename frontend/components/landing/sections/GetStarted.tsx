@@ -12,10 +12,10 @@ export default function GetStarted() {
             A seller can infer a buyer agent&apos;s willingness to pay from the dialogue alone, and prompts cannot stop it. Levly settles the sale instead: the lowest price the seller signs for a deliverable within 15 minutes of a sale becomes that sale&apos;s price, and the gap is refunded automatically.
           </p>
           <div className="lv-actions">
-            <a className="lv-btn lv-btn-white" href="#try">
-              Try it <ButtonArrow />
+            <a className="lv-btn lv-btn-white" href="/console/market">
+              Open the marketplace <ButtonArrow />
             </a>
-            <a className="lv-btn lv-btn-ghost" href="/console">Open the console</a>
+            <a className="lv-btn lv-btn-ghost" href="/console/sell">Sell something</a>
             <a className="lv-btn lv-btn-ghost" href={REPO} target="_blank" rel="noopener">GitHub</a>
           </div>
         </div>

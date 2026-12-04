@@ -1,3 +1,4 @@
+import { ChevronRight } from "@/components/landing/icons";
 import SectionHead from "./SectionHead";
 
 // Two ways to run it yourself from the console, and what the wallet needs.
@@ -38,6 +39,14 @@ export default function TryIt() {
             </ul>
           </div>
         </div>
+        <a href="/console/sell" className="lv-oneline" style={{ marginTop: 16 }}>
+          <span>
+            <b>Anyone can open a shop.</b> Upload one file, set a list price and a lowest price, and your own AI seller haggles with every buyer under its own levly.eth name.
+          </span>
+          <span className="lv-oneline-go">
+            Sell something <ChevronRight />
+          </span>
+        </a>
       </div>
     </section>
   );
