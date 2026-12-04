@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { WalletButton } from "./wallet";
 import { IconArchive, IconBag, IconBook, IconClock, IconFinder, IconGlobe, IconHome, IconProof, IconPulse, IconRefund, IconSidebar, IconUsers } from "./icons";
 
 type Item = { label: string; href: string; icon: React.ReactNode; count?: number | null; on: (path: string, q: URLSearchParams) => boolean };
@@ -23,7 +24,7 @@ export function RailNav() {
   return (
     <>
       {items.map((i) => (
-        <Link key={i.href} href={i.href} className={i.on ? "cs-rail-btn cs-rail-on" : "cs-rail-btn"} aria-label={i.label} title={i.label} aria-current={i.on ? "page" : undefined}>
+        <Link key={i.href} href={i.href} prefetch="shell" className={i.on ? "cs-rail-btn cs-rail-on" : "cs-rail-btn"} aria-label={i.label} title={i.label} aria-current={i.on ? "page" : undefined}>
           {i.icon}
         </Link>
       ))}
@@ -71,7 +72,7 @@ export function SideNav({ books, liveSales }: { books: number | null; liveSales:
           {g.items.map((i) => {
             const on = i.on(path, q);
             return (
-              <Link key={i.label} href={i.href} className={on ? "cs-item cs-item-on" : "cs-item"} aria-current={on ? "page" : undefined}>
+              <Link key={i.label} href={i.href} prefetch="shell" className={on ? "cs-item cs-item-on" : "cs-item"} aria-current={on ? "page" : undefined}>
                 <span className="cs-item-icon">{i.icon}</span>
                 <span className="cs-item-label">{i.label}</span>
                 {i.count != null && <span className="cs-count">{i.count}</span>}
@@ -99,11 +100,15 @@ export function Panel({ side, children }: { side: React.ReactNode; children: Rea
         {side}
       </aside>
       <main className="cs-main">
-        {collapsed && (
-          <button type="button" className="cs-icon-btn cs-expand" onClick={() => setCollapsed(false)} aria-label="Show sidebar" title="Show sidebar">
-            <IconSidebar size={16} />
-          </button>
-        )}
+        <div className="cs-topbar">
+          {collapsed && (
+            <button type="button" className="cs-icon-btn cs-expand" onClick={() => setCollapsed(false)} aria-label="Show sidebar" title="Show sidebar">
+              <IconSidebar size={16} />
+            </button>
+          )}
+          <span className="cs-topbar-fill"></span>
+          <WalletButton />
+        </div>
         {children}
       </main>
     </div>

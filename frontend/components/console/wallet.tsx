@@ -1,9 +1,12 @@
 "use client";
-// Wallet context, the wallet bar and the transaction widgets of the Buy and Prove pages.
+// Wallet context (one provider for the whole console, mounted in the console layout), the
+// wallet button of the top bar and the transaction widgets of the Buy, Prove and book pages.
 // Every amount shown comes from a chain read or a decoded receipt.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { formatUnits, getAddress, type Address, type Hex } from "viem";
 import { mockUsdcAbi } from "levly-sdk/src/abi";
+import { eventLabel, fieldLabel } from "@/lib/levly/format";
+import { usePopover } from "./popover";
 import { accountUrl, chainTime, ensureHedera, explainError, hederaTestnet, injected, publicClient, sendTx, txUrl, type ContractWrite, type DecodedEvent, type Eip1193, type Sent } from "@/lib/levly/wallet";
 
 export const fmt6 = (v: bigint | string | null | undefined) => {
@@ -20,7 +23,7 @@ type WalletCtx = {
   onHedera: boolean;
   hbar: bigint | null;
   usdc: bigint | null;
-  token: Address;
+  token: Address | null;
   error: string | null;
   connect(): Promise<void>;
   switchChain(): Promise<void>;
@@ -37,7 +40,7 @@ export function useWallet(): WalletCtx {
   return c;
 }
 
-export function WalletProvider({ token, children }: { token: Address; children: React.ReactNode }) {
+export function WalletProvider({ token, children }: { token: Address | null; children: React.ReactNode }) {
   const [provider, setProvider] = useState<Eip1193 | null>(null);
   const [account, setAccount] = useState<Address | null>(null);
   const [chainId, setChainId] = useState<number | null>(null);
@@ -70,7 +73,7 @@ export function WalletProvider({ token, children }: { token: Address; children: 
     try {
       const [h, u] = await Promise.all([
         publicClient.getBalance({ address: account }),
-        publicClient.readContract({ address: token, abi: mockUsdcAbi, functionName: "balanceOf", args: [account] }) as Promise<bigint>,
+        token ? (publicClient.readContract({ address: token, abi: mockUsdcAbi, functionName: "balanceOf", args: [account] }) as Promise<bigint>) : Promise.resolve(null),
       ]);
       setHbar(h);
       setUsdc(u);
@@ -136,57 +139,82 @@ export function WalletProvider({ token, children }: { token: Address; children: 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/** Connect, network, balances and the test token mint. */
-export function WalletBar() {
+const hbarText = (v: bigint | null) => (v == null ? "n/a" : Number(formatUnits(v, 18)).toFixed(2));
+
+/**
+ * The wallet control of the console top bar, on every page: Connect wallet, or the network
+ * badge (with a switch action off Hedera), balances and the short address, which opens a
+ * panel with the full account link, the test token mint and the faucet hint.
+ */
+export function WalletButton() {
   const w = useWallet();
   const mint = useRun();
-  return (
-    <div className="cs-wallet" data-testid="wallet-bar">
-      <div className="cs-wallet-main">
-        <span className={w.account ? "cs-wallet-dot cs-wallet-dot-on" : "cs-wallet-dot"} aria-hidden="true"></span>
-        {w.account ? (
-          <div className="cs-wallet-text">
-            <a className="cs-link cs-mono" href={accountUrl(w.account)} target="_blank" rel="noopener" title={w.account} data-testid="wallet-account">
-              {shortHex(w.account, 8, 6)}
-            </a>
-            <span className="cs-muted">{w.onHedera ? "Hedera testnet, chain 296" : `wrong network${w.chainId ? ` (chain ${w.chainId})` : ""}`}</span>
-          </div>
-        ) : (
-          <div className="cs-wallet-text">
-            <b>No wallet connected</b>
-            <span className="cs-muted">{w.provider ? "A browser wallet is available." : "No browser wallet detected."}</span>
-          </div>
-        )}
+  const pop = usePopover();
+  if (!w.account) {
+    return (
+      <div className="cs-wb" data-testid="wallet-bar" ref={pop.root}>
+        {w.error && <span className="cs-wb-err" role="status">{w.error}</span>}
+        <Btn primary onClick={() => void w.connect()} testId="connect">Connect wallet</Btn>
       </div>
-      {w.account && (
-        <div className="cs-wallet-bal">
-          <div><span className="cs-k">HBAR</span><b className="cs-mono">{w.hbar == null ? "n/a" : Number(formatUnits(w.hbar, 18)).toFixed(3)}</b></div>
-          <div><span className="cs-k">Test USDC</span><b className="cs-mono" data-testid="wallet-usdc">{fmt6(w.usdc)}</b></div>
+    );
+  }
+  return (
+    <div className="cs-wb" data-testid="wallet-bar" ref={pop.root}>
+      {w.onHedera ? (
+        <span className="cs-wb-net" title="Hedera testnet, chain 296"><i aria-hidden="true"></i>Hedera testnet</span>
+      ) : (
+        <button type="button" className="cs-wb-net cs-wb-net-bad" onClick={() => void w.switchChain()} title={w.chainId ? `Wallet is on chain ${w.chainId}` : "Wallet is on another network"}>
+          <i aria-hidden="true"></i>Switch to Hedera
+        </button>
+      )}
+      <span className="cs-wb-bal" aria-label="Balances">
+        <span><b className="cs-mono">{hbarText(w.hbar)}</b> HBAR</span>
+        <span><b className="cs-mono" data-testid="wallet-usdc">{fmt6(w.usdc)}</b> test USDC</span>
+      </span>
+      <button {...pop.triggerProps} className={pop.open ? "cs-wb-addr cs-wb-addr-on" : "cs-wb-addr"} title={w.account}>
+        <span className="cs-wb-dot" aria-hidden="true"></span>
+        <span className="cs-mono" data-testid="wallet-account">{shortHex(w.account, 6, 4)}</span>
+      </button>
+      {pop.open && (
+        <div {...pop.panelProps} aria-label="Wallet" className="cs-pop cs-pop-wallet">
+          <div className="cs-pop-title">Connected wallet</div>
+          <div className="cs-pop-row"><span>Account</span><a className="cs-link cs-mono" href={accountUrl(w.account)} target="_blank" rel="noopener">{shortHex(w.account, 6, 4)}</a></div>
+          <div className="cs-pop-row"><span>Network</span><b>{w.onHedera ? "Hedera testnet" : w.chainId ? `Chain ${w.chainId}` : "Unknown"}</b></div>
+          <div className="cs-pop-row"><span>HBAR</span><b className="cs-mono">{hbarText(w.hbar)}</b></div>
+          <div className="cs-pop-row"><span>Test USDC</span><b className="cs-mono">{fmt6(w.usdc)}</b></div>
+          {!w.onHedera ? (
+            <Btn primary onClick={() => void w.switchChain()}>Switch to Hedera testnet</Btn>
+          ) : w.token ? (
+            <Btn
+              onClick={() => mint.run(() => w.send({ address: w.token!, abi: mockUsdcAbi, functionName: "mint", args: [w.account!, 50_000_000n] }, mint.onHash))}
+              busy={mint.busy}
+              testId="mint"
+            >
+              Mint 50 test USDC
+            </Btn>
+          ) : null}
+          {w.hbar === 0n && <p className="cs-note">This account has no HBAR for gas. Fund it from the Hedera testnet faucet at portal.hedera.com, then reload.</p>}
+          <TxStatus state={mint.state} />
+          {w.error && <p className="cs-error">{w.error}</p>}
+          <p className="cs-pop-foot">To disconnect, remove this site from your wallet&apos;s connected sites.</p>
         </div>
       )}
-      <div className="cs-wallet-actions">
-        {!w.account ? (
-          <Btn primary onClick={() => void w.connect()} testId="connect">Connect wallet</Btn>
-        ) : !w.onHedera ? (
-          <Btn primary onClick={() => void w.switchChain()}>Switch to Hedera testnet</Btn>
-        ) : (
-          <Btn
-            onClick={() => mint.run(() => w.send({ address: w.token, abi: mockUsdcAbi, functionName: "mint", args: [w.account!, 50_000_000n] }, mint.onHash))}
-            busy={mint.busy}
-            testId="mint"
-          >
-            Mint 50 test USDC
-          </Btn>
-        )}
-      </div>
-      {w.account && w.hbar === 0n && (
-        <p className="cs-note cs-wallet-note">
-          This account holds no HBAR, so it cannot pay gas. Fund it from the Hedera testnet faucet (portal.hedera.com/faucet), then reload.
-        </p>
-      )}
-      <TxStatus state={mint.state} />
-      {w.error && <p className="cs-error">{w.error}</p>}
     </div>
+  );
+}
+
+/** One line for pages whose steps need a wallet; the control itself lives in the top bar. */
+export function WalletHint() {
+  const w = useWallet();
+  if (w.account && w.onHedera) return null;
+  return (
+    <p className="cs-hint" role="status">
+      {!w.account
+        ? w.provider
+          ? "Connect a wallet with the button at the top right to run these steps."
+          : "These steps need a browser wallet (an EVM wallet extension). Install one, reload, then connect at the top right."
+        : "Your wallet is on another network. Use Switch to Hedera at the top right."}
+    </p>
   );
 }
 
@@ -277,12 +305,12 @@ export function EventsView({ events, only }: { events: DecodedEvent[]; only?: st
     <ul className="cs-evlist" data-testid="receipt-events">
       {list.map((e) => (
         <li key={e.logIndex} className={`cs-evitem cs-evitem-${e.name}`}>
-          <b>{e.name}</b>
+          <b>{eventLabel(e.name)}</b>
           {Object.entries(e.args)
             .filter(([k]) => k !== "bookId" && !/^\d+$/.test(k))
             .map(([k, v]) => (
               <span key={k} className="cs-field">
-                <span className="cs-k">{k}</span>
+                <span className="cs-k">{fieldLabel(k)}</span>
                 <span className="cs-mono">{AMOUNT.has(k) && typeof v === "bigint" ? fmt6(v) : ADDRESS.has(k) ? shortHex(String(v)) : String(v)}</span>
               </span>
             ))}
