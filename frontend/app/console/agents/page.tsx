@@ -9,7 +9,7 @@ type Tab = (typeof TABS)[number];
 
 const big = (v: string) => BigInt(v || "0");
 const signed = (v: bigint) => (v === 0n ? "0" : `${v < 0n ? "-" : "+"}${amount((v < 0n ? -v : v).toString())}`);
-const incomeOf = (a: LedgerJson) => big(a.income.released) + big(a.income.finderFees) + big(a.income.refunds);
+const incomeOf = (a: LedgerJson) => big(a.income.released) + big(a.income.finderFees) + big(a.income.refunds) + big(a.income.inferenceSales);
 const spendOf = (a: LedgerJson) => big(a.spend.purchases) + big(a.spend.inference);
 
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -32,7 +32,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <div className="cs-stats">
         <div className="cs-stat-col">
           <StatCard label="Agent ledgers" value={on ? String(data.agents.length) : "n/a"} chip={on ? { text: `${positive} net positive`, up: positive > 0 } : undefined} />
-          <ReportLink to="/api/levly/agents" />
+          <ReportLink to="/console/agents?tab=income" label="See income by agent" json="/api/levly/agents" />
         </div>
         {on && (
           <MetricList
@@ -47,7 +47,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       </div>
 
       {data.invalid.length > 0 && <p className="cs-error">Ignored CONSOLE_AGENTS entries (expected name:address): {data.invalid.join(", ")}</p>}
-      {on && !data.gateway && <p className="cs-note">Inference spend is counted as transfers to the inference gateway. Add a CONSOLE_AGENTS entry named gateway to include it.</p>}
+      {on && !data.gateway && <p className="cs-note">Inference spend is counted as token transfers to the inference gateway, and the gateway counts them as inference sales. Add a CONSOLE_AGENTS entry named gateway to include it.</p>}
 
       <SectionHead
         title="Ledgers"
@@ -90,6 +90,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
                         <Row k="Released as seller" v={a.income.released} />
                         <Row k="Finder fees" v={a.income.finderFees} />
                         <Row k="Refunds received" v={a.income.refunds} />
+                        <Row k="Inference sales" v={a.income.inferenceSales} />
                       </div>
                       <div>
                         <div className="cs-ledger-title">Spend</div>
@@ -113,6 +114,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
                     <th className="cs-num">Released as seller</th>
                     <th className="cs-num">Finder fees</th>
                     <th className="cs-num">Refunds received</th>
+                    <th className="cs-num">Inference sales</th>
                     <th className="cs-num">Total</th>
                   </tr>
                 ) : (
@@ -134,6 +136,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
                       <td className="cs-num">{amount(a.income.released)}</td>
                       <td className="cs-num">{amount(a.income.finderFees)}</td>
                       <td className="cs-num">{amount(a.income.refunds)}</td>
+                      <td className="cs-num">{amount(a.income.inferenceSales)}</td>
                       <td className="cs-num"><b>{amount(incomeOf(a).toString())}</b></td>
                     </tr>
                   ) : (
