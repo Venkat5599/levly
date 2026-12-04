@@ -138,16 +138,24 @@ export function Negotiation({
   const sendMsg = (text: string) =>
     chat.run(async () => {
       if (!w.account) throw new Error("Connect a wallet first.");
-      const r = await postJson<{ sessionId: string; reply: string; offer?: string; quote?: WireQuote }>("/api/levly/negotiate", {
-        seller: seller.name,
-        sessionId: st.sessionId ?? undefined,
-        buyer: w.account,
-        product: product.label,
-        message: text,
-      });
-      setSt((p) => ({ sessionId: r.sessionId, turns: [...p.turns, { from: "buyer", text }, { from: "seller", text: r.reply, offer: r.offer, quote: r.quote }] }));
+      type Reply = { sessionId: string; reply: string; offer?: string; quote?: WireQuote };
+      const ask = (sessionId: string | undefined) =>
+        postJson<Reply>("/api/levly/negotiate", { seller: seller.name, sessionId, buyer: w.account, product: product.label, message: text });
+      let r: Reply;
+      let restarted = false;
+      try {
+        r = await ask(st.sessionId ?? undefined);
+      } catch (e) {
+        // The seller no longer knows this conversation (it expired or the seller was reset):
+        // start a new one with the same message instead of failing.
+        if (!st.sessionId || !(e as Error).message.startsWith("unknown_session")) throw e;
+        r = await ask(undefined);
+        restarted = true;
+      }
+      setSt((p) => ({ sessionId: r.sessionId, turns: [...(restarted ? [] : p.turns), { from: "buyer", text }, { from: "seller", text: r.reply, offer: r.offer, quote: r.quote }] }));
       setMsg("");
-      return { note: r.quote ? `Seller offered ${r.offer} with a signed quote.` : r.offer ? `Seller offered ${r.offer}.` : "Seller replied." };
+      const note = r.quote ? `Seller offered ${r.offer} with a signed quote.` : r.offer ? `Seller offered ${r.offer}.` : "Seller replied.";
+      return { note: restarted ? `The earlier conversation had expired, so a new one started. ${note}` : note };
     });
 
   return (
