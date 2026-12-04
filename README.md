@@ -143,7 +143,7 @@ modes, three trials each, on Hedera testnet:
 
 Without Levly the seller charged each persona its budget (9, 7, 5, every trial). With Levly the
 three buyers of a trial ended up paying within 0.4 of each other, and on average about 2 less.
-The sample is small (26 purchases) and the personas are scripted, so read it as a demonstration of
+The seller used `free/deepseek-v4-flash-0731` and the buyers `free/glm-5.3-flash`, both through the paid gateway (the report explains why the buyer field records another name). The sample is small (26 purchases) and the personas are scripted, so read it as a demonstration of
 the mechanism, not a market study. Three trials (on-unaware 2 and 3, on-aware 2) were run a second
 time because the seller key ran out of HBAR during the first attempt; one purchase in the rerun
 failed the same way on the buyer's side and is excluded. The merged report, with every

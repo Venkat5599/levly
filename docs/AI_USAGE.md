@@ -34,7 +34,9 @@ re-read from the chain.
 
 ## At runtime
 
-The seller agent and the buyer agents use a language model through an OpenAI-compatible endpoint.
+The seller agent and the buyer agents use a language model through an OpenAI-compatible endpoint
+(a model router; `free/deepseek-v4-flash-0731`, falling back to `free/glm-5.3-flash` when the
+router refuses a call). The website's in-tab buyer agent and the shops' AI sellers use the same.
 The model's job is negotiation only: it writes the messages and proposes a number.
 
 | Decision | Made by |

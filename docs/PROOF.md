@@ -59,7 +59,7 @@ Both shop names point at this contract on Sepolia ENS (`addr(2147483944)`):
 
 ## Three LLM buyers at 9, 7 and 5
 
-The same three buyer personas bought `report.alpha.levly.eth` from `alpha.levly.eth`, one after
+The seller's model was `free/deepseek-v4-flash-0731`; the buyers' calls were answered by `free/glm-5.3-flash`. The same three buyer personas bought `report.alpha.levly.eth` from `alpha.levly.eth`, one after
 another, through the paid inference gateway. Book
 `0x13f136bd5cc6c833512c5548f3defd3f7ca748b1079d91d8917bc32e53c83d5b`.
 
