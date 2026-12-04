@@ -3,7 +3,7 @@
 //   bun run seller   (env: HEDERA_RPC_URL, MIRROR_URL, SELLER_PRIVATE_KEY, SELLER_ENS_NAME,
 //                     SELLER_PORT, LEVLY_DIRECTORY or SEPOLIA_RPC_URL, SELLER_POLICY, LLM_*)
 //
-// Routes: GET /health, GET /products, GET /offer/:product, POST /negotiate, POST /quote,
+// Routes (CORS open, OPTIONS answers 204): GET /health, GET /products, GET /offer/:product, POST /negotiate, POST /quote,
 // POST /jobs, GET /deliverables/:jobId, POST /direct.
 
 import {
@@ -20,7 +20,7 @@ import {
 } from "viem";
 
 import { coreAbi, directoryFromEnv, erc20Abi, fromWire, levlyAbi, levlyDomain, signQuote, toWire, type SignedQuote } from "levly-sdk";
-import { connectSigner, eventSourceFor, levlyStart, readLevlyInfo, safeIssuedAt, sepoliaClient, type LevlyInfo, type Signer } from "../chain";
+import { chainNow, connectSigner, eventSourceFor, levlyStart, readLevlyInfo, safeIssuedAt, sepoliaClient, type LevlyInfo, type Signer } from "../chain";
 import { sellerConfig, TOKEN_DECIMALS, type Env } from "../config";
 import { llmFromEnv } from "../llm";
 import { fixedPolicy, isMode, llmPolicy, type Mode, type PricingPolicy, type Turn } from "./policy";
@@ -94,6 +94,20 @@ export function randomNonce(): bigint {
 
 export function deliverableMessage(jobId: bigint | string): string {
   return `levly:deliverable:${jobId}`;
+}
+
+/** Permissive CORS: browsers may call the seller directly (deliverables need x-levly-auth). */
+export const CORS_HEADERS: Record<string, string> = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-levly-auth",
+  "access-control-expose-headers": "x-levly-deliverable",
+  "access-control-max-age": "600",
+};
+
+export function withCors(res: Response): Response {
+  for (const [k, v] of Object.entries(CORS_HEADERS)) res.headers.set(k, v);
+  return res;
 }
 
 async function body<T>(req: Request): Promise<T> {
@@ -246,7 +260,7 @@ export function createSellerApp(o: SellerAppOptions) {
     let use: SignedQuote = chosen;
 
     const job = await getJob(jobId);
-    const now = await safeIssuedAt(signer.publicClient);
+    const now = await chainNow(signer.publicClient);
     if (getAddress(job.client) !== s.buyer) throw new HttpError(403, "wrong_client", "job client is not the session buyer");
     if (getAddress(job.provider) !== me) throw new HttpError(400, "wrong_provider", "job provider is not this seller");
     if (getAddress(job.hook) !== info.levly || getAddress(job.evaluator) !== info.levly) throw new HttpError(400, "not_levly_job", "job hook and evaluator must be Levly");
@@ -343,7 +357,8 @@ export function createSellerApp(o: SellerAppOptions) {
     throw new HttpError(404, "not_found", "unknown route");
   }
 
-  async function handler(req: Request): Promise<Response> {
+  async function handle(req: Request): Promise<Response> {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204 });
     try {
       return await route(req);
     } catch (err) {
@@ -351,6 +366,10 @@ export function createSellerApp(o: SellerAppOptions) {
       log(`error: ${(err as Error).message.split("\n")[0]}`);
       return json(500, { error: "internal", message: "internal error" });
     }
+  }
+
+  async function handler(req: Request): Promise<Response> {
+    return withCors(await handle(req));
   }
 
   return { handler, sessions };
