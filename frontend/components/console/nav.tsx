@@ -1,90 +1,56 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { WalletButton } from "./wallet";
-import { IconArchive, IconBag, IconBook, IconClock, IconFinder, IconGlobe, IconHome, IconPulse, IconRefund, IconSidebar, IconStore, IconTag, IconUser, IconUsers } from "./icons";
+import { IconBag, IconPulse, IconSidebar, IconStore, IconTag, IconUser, IconUsers } from "./icons";
 
-type Item = { label: string; href: string; icon: React.ReactNode; count?: number | null; on: (path: string, q: URLSearchParams) => boolean };
-type Group = { label: string; items: Item[] };
+type Item = { label: string; href: string; icon: (size: number) => React.ReactNode; on: (path: string) => boolean };
 
-const overview = (path: string) => path === "/console";
+/** The six console sections. The rail and the sidebar both show these, with the same labels. */
+const ITEMS: Item[] = [
+  { label: "Shops", href: "/console/market", icon: (s) => <IconStore size={s} />, on: (p) => p.startsWith("/console/market") || p.startsWith("/console/shops") },
+  { label: "Buy", href: "/console/buy", icon: (s) => <IconBag size={s} />, on: (p) => p.startsWith("/console/buy") },
+  { label: "Buyer agent", href: "/console/agents", icon: (s) => <IconUsers size={s} />, on: (p) => p.startsWith("/console/agents") },
+  { label: "Sell", href: "/console/sell", icon: (s) => <IconTag size={s} />, on: (p) => p.startsWith("/console/sell") },
+  { label: "My account", href: "/console/me", icon: (s) => <IconUser size={s} />, on: (p) => p.startsWith("/console/me") || p.startsWith("/console/ens") },
+  { label: "Activity", href: "/console", icon: (s) => <IconPulse size={s} />, on: (p) => p === "/console" || p.startsWith("/console/books") },
+];
 
-/** Primary rail links (icons only). Active state follows the route. */
+/** Primary rail links (icons only, labels as tooltips). Active state follows the route. */
 export function RailNav() {
   const path = usePathname() ?? "";
-  const items = [
-    { href: "/console/market", label: "Marketplace", icon: <IconStore size={19} />, on: path.startsWith("/console/market") || path.startsWith("/console/shops") },
-    { href: "/console/sell", label: "Sell", icon: <IconTag size={19} />, on: path.startsWith("/console/sell") },
-    { href: "/console/me", label: "My shops and purchases", icon: <IconUser size={19} />, on: path.startsWith("/console/me") },
-    { href: "/console/buy", label: "Buy", icon: <IconBag size={19} />, on: path.startsWith("/console/buy") },
-    { href: "/console", label: "Books", icon: <IconHome size={19} />, on: overview(path) },
-    { href: "/console/agents", label: "Run a buyer agent", icon: <IconUsers size={19} />, on: path.startsWith("/console/agents") },
-    { href: "/console/ens", label: "Manage your shop name", icon: <IconGlobe size={19} />, on: path.startsWith("/console/ens") },
-  ];
   return (
     <>
-      {items.map((i) => (
-        <Link key={i.href} href={i.href} prefetch="shell" className={i.on ? "cs-rail-btn cs-rail-on" : "cs-rail-btn"} aria-label={i.label} title={i.label} aria-current={i.on ? "page" : undefined}>
-          {i.icon}
-        </Link>
-      ))}
+      {ITEMS.map((i) => {
+        const on = i.on(path);
+        return (
+          <Link key={i.href} href={i.href} prefetch="shell" className={on ? "cs-rail-btn cs-rail-on" : "cs-rail-btn"} aria-label={i.label} title={i.label} aria-current={on ? "page" : undefined}>
+            {i.icon(19)}
+          </Link>
+        );
+      })}
     </>
   );
 }
 
-/** Grouped secondary navigation. Counts come from the books loader; null hides the badge. */
-export function SideNav({ books, liveSales, shops = null }: { books: number | null; liveSales: number | null; shops?: number | null }) {
+/** The sidebar: one short list of the same six sections. */
+export function SideNav() {
   const path = usePathname() ?? "";
-  const q = useSearchParams() ?? new URLSearchParams();
-  const metric = (k: string) => (p: string, s: URLSearchParams) => overview(p) && s.get("metric") === k;
-  const groups: Group[] = [
-    {
-      label: "Market",
-      items: [
-        { label: "Marketplace", href: "/console/market", icon: <IconStore />, count: shops, on: (p) => p.startsWith("/console/market") || p.startsWith("/console/shops") },
-        { label: "Sell", href: "/console/sell", icon: <IconTag />, on: (p) => p.startsWith("/console/sell") },
-        { label: "My shops", href: "/console/me", icon: <IconUser />, on: (p) => p.startsWith("/console/me") },
-        { label: "Buy", href: "/console/buy", icon: <IconBag />, on: (p) => p.startsWith("/console/buy") },
-        { label: "Books", href: "/console", icon: <IconBook />, count: books, on: (p, s) => (overview(p) && !s.get("metric") && s.get("tab") !== "activity") || (overview(p) && s.get("metric") === "books") },
-        { label: "Agents", href: "/console/agents", icon: <IconUsers />, on: (p) => p.startsWith("/console/agents") },
-        { label: "ENS", href: "/console/ens", icon: <IconGlobe />, on: (p) => p.startsWith("/console/ens") },
-      ],
-    },
-    {
-      label: "Status",
-      items: [
-        { label: "Live sales", href: "/console?metric=live&tab=live", icon: <IconPulse />, count: liveSales, on: metric("live") },
-        { label: "Refunds", href: "/console?metric=refunds", icon: <IconRefund />, on: metric("refunds") },
-        { label: "Finder fees", href: "/console?metric=fees", icon: <IconFinder />, on: metric("fees") },
-      ],
-    },
-    {
-      label: "History",
-      items: [
-        { label: "Released", href: "/console?metric=released", icon: <IconArchive />, on: metric("released") },
-        { label: "Events", href: "/console?tab=activity", icon: <IconClock />, on: (p, s) => overview(p) && s.get("tab") === "activity" && !s.get("metric") },
-      ],
-    },
-  ];
   return (
     <nav className="cs-groups" aria-label="Console">
-      {groups.map((g) => (
-        <div key={g.label} className="cs-group">
-          <div className="cs-group-label">{g.label}</div>
-          {g.items.map((i) => {
-            const on = i.on(path, q);
-            return (
-              <Link key={i.label} href={i.href} prefetch="shell" className={on ? "cs-item cs-item-on" : "cs-item"} aria-current={on ? "page" : undefined}>
-                <span className="cs-item-icon">{i.icon}</span>
-                <span className="cs-item-label">{i.label}</span>
-                {i.count != null && <span className="cs-count">{i.count}</span>}
-              </Link>
-            );
-          })}
-        </div>
-      ))}
+      <div className="cs-group">
+        {ITEMS.map((i) => {
+          const on = i.on(path);
+          return (
+            <Link key={i.label} href={i.href} prefetch="shell" className={on ? "cs-item cs-item-on" : "cs-item"} aria-current={on ? "page" : undefined}>
+              <span className="cs-item-icon">{i.icon(18)}</span>
+              <span className="cs-item-label">{i.label}</span>
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
@@ -96,7 +62,7 @@ export function Panel({ side, children }: { side: React.ReactNode; children: Rea
     <div className="cs-panel" data-collapsed={collapsed ? "true" : undefined}>
       <aside className="cs-side" aria-label="Console sidebar">
         <div className="cs-side-top">
-          <span className="cs-dots" aria-hidden="true"><i /><i /><i /></span>
+          <span></span>
           <button type="button" className="cs-icon-btn" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar" title="Collapse sidebar">
             <IconSidebar size={16} />
           </button>
