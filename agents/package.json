@@ -2,7 +2,15 @@
   "name": "levly-agents",
   "private": true,
   "type": "module",
-  "scripts": {},
+  "scripts": {
+    "seller": "bun --env-file=../.env src/seller/server.ts",
+    "gateway": "bun --env-file=../.env src/gateway/server.ts",
+    "buyer": "bun --env-file=../.env src/buyer/run.ts",
+    "experiment": "bun --env-file=../.env src/experiment.ts",
+    "e2e:local": "bun test test/e2e.local.test.ts --timeout 600000",
+    "test": "bun test --timeout 600000",
+    "typecheck": "tsc --noEmit"
+  },
   "dependencies": { "levly-sdk": "workspace:*", "viem": "^2.58.8" },
   "devDependencies": { "typescript": "5.9.3", "@types/bun": "1.3.8" }
 }
