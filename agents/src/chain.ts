@@ -87,10 +87,12 @@ export class TxSender {
     private readonly account: PrivateKeyAccount,
   ) {}
 
-  send(call: ContractCall): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
+  /** `onHash` runs after broadcast and before the receipt wait (callers persist the hash there). */
+  send(call: ContractCall, onHash?: (hash: Hex) => void | Promise<void>): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
     const run = async () => {
       const { request } = await this.publicClient.simulateContract({ ...call, account: this.account } as never);
       const hash = await this.wallet.writeContract(request as never);
+      await onHash?.(hash);
       const receipt = await this.publicClient.waitForTransactionReceipt({ hash, timeout: 120_000 });
       if (receipt.status !== "success") throw new Error(`${call.functionName} reverted in ${hash}`);
       return { hash, receipt };
