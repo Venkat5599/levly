@@ -2,7 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { createWalletClient, http, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
-import { fromWire, levlyDomain, quoteDigest, recoverQuoteSigner, signQuote, toWire } from "../src/eip712";
+import {
+  fromWire,
+  levlyDomain,
+  PAYOUT_BINDING_TYPES,
+  payoutBindingDigest,
+  quoteDigest,
+  recoverPayoutBindingSigner,
+  recoverQuoteSigner,
+  signPayoutBinding,
+  signQuote,
+  toWire,
+} from "../src/eip712";
 import type { Quote } from "../src/types";
 
 const levly = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
@@ -41,6 +52,22 @@ describe("eip712", () => {
 
   test("digest differs per domain", () => {
     expect(quoteDigest(levlyDomain(296, levly), quote)).not.toBe(quoteDigest(levlyDomain(31337, levly), quote));
+  });
+
+  test("payout binding: sign, recover, digest per domain and nonce", async () => {
+    const owner = privateKeyToAccount(generatePrivateKey());
+    const binding = { seller: seller.address, payout: owner.address, nonce: 0n, deadline: 1_900_000_000n };
+    const domain = levlyDomain(296, levly);
+    const sig = await signPayoutBinding(owner, domain, binding);
+    expect(await recoverPayoutBindingSigner(domain, binding, sig)).toBe(owner.address);
+    expect(await recoverPayoutBindingSigner(domain, { ...binding, nonce: 1n }, sig)).not.toBe(owner.address);
+    expect(await recoverPayoutBindingSigner(levlyDomain(297, levly), binding, sig)).not.toBe(owner.address);
+    const wallet = createWalletClient({ account: owner, chain: foundry, transport: http("http://127.0.0.1:1") });
+    expect(await signPayoutBinding(wallet, domain, binding)).toBe(sig);
+    expect(payoutBindingDigest(domain, binding)).not.toBe(payoutBindingDigest(domain, { ...binding, nonce: 1n }));
+    expect(PAYOUT_BINDING_TYPES.PayoutBinding.map((f) => `${f.type} ${f.name}`).join(",")).toBe(
+      "address seller,address payout,uint256 nonce,uint256 deadline",
+    );
   });
 
   test("wire round trip through JSON", async () => {

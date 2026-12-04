@@ -84,6 +84,10 @@ export async function startLocalChain(): Promise<LocalChain> {
       LEVLY_POST_GRACE: "300",
       LEVLY_MIN_JOB_LIFETIME: "3600",
       LEVLY_FINDER_FEE_BPS: "1000",
+      LEVLY_KEEPER_TIP_BPS: "10",
+      LEVLY_KEEPER_TIP_CAP: "50000",
+      LEVLY_SCHEDULE_MARGIN: "5",
+      LEVLY_SCHEDULED_GAS: "3000000",
     };
     const out = Bun.spawnSync([bin("forge"), "script", "script/Deploy.s.sol", "--rpc-url", rpcUrl, "--broadcast"], {
       cwd: contractsDir,
