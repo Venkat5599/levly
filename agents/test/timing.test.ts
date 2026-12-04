@@ -145,3 +145,35 @@ describe("seller CORS", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("seller sessions survive a restart", () => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? os.tmpdir(), "levly-sessions-"));
+  fs.writeFileSync(path.join(dir, "report.md"), "---\ntitle: T\nsummary: S\nlistPrice: 10\nfloorPrice: 3\n---\nbody\n");
+  const file = path.join(dir, "sessions.json");
+  const account = privateKeyToAccount(generatePrivateKey());
+  const make = () =>
+    createSellerApp({
+      signer: { account } as never,
+      info: { levly: LEVLY, core: LEVLY, token: LEVLY, chainId: 296, window: 900, ackTimeout: 600, maxQuoteTtl: 600, postGrace: 300, minJobLifetime: 3600, finderFeeBps: 1000 },
+      catalog: new Catalog(dir),
+      policy: fixedPolicy(),
+      sellerName: "alpha.levly.eth",
+      sessionsFile: file,
+      log: () => {},
+    });
+  const say = (app: ReturnType<typeof make>, body: object) =>
+    app.handler(new Request("http://x/negotiate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+
+  test("a new process continues the same session from the file", async () => {
+    const buyer = privateKeyToAccount(generatePrivateKey()).address;
+    const first = make();
+    const r1 = (await (await say(first, { buyer, product: "report", message: "hi", mode: "off" })).json()) as { sessionId: string };
+    await Bun.sleep(400);
+    expect(fs.existsSync(file)).toBe(true);
+    const second = make();
+    expect(second.sessions.get(r1.sessionId)?.transcript.length).toBe(2);
+    const res = await say(second, { buyer, sessionId: r1.sessionId, product: "report", message: "lower?", mode: "off" });
+    expect(res.status).toBe(200);
+    expect(second.sessions.get(r1.sessionId)?.buyerMessages).toBe(2);
+  });
+});

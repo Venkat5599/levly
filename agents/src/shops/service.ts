@@ -35,6 +35,8 @@ type ShopRuntime = { signer: Signer; app: { handler: Handler }; tenant: Tenant; 
 
 export type ShopServiceOptions = {
   store: ShopStore;
+  /** Directory for each shop's saved negotiation sessions (omitted = memory only). */
+  sessionsDir?: string;
   info: LevlyInfo;
   policy: PricingPolicy;
   registrar: Registrar;
@@ -180,6 +182,7 @@ export class ShopService {
       catalog,
       policy: this.o.policy,
       sellerName: shop.ensName,
+      sessionsFile: this.o.sessionsDir ? `${this.o.sessionsDir}/sessions-${label}.json` : undefined,
       log: (l) => this.log(`${label}: ${l}`),
       extraHealth: () => {
         const s = store.get(label)!;

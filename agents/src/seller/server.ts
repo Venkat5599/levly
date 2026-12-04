@@ -66,6 +66,8 @@ export type SellerAppOptions = {
   log?: (line: string) => void;
   /** Extra fields for GET /health (hosted shops add status, owner and the custody note). */
   extraHealth?: () => Record<string, unknown>;
+  /** File that keeps negotiation sessions across restarts (a JSON map; omitted = memory only). */
+  sessionsFile?: string;
   /** Called after a mode-off direct payment to this seller was accepted. */
   onDirectSale?: (sale: { buyer: Address; amount: bigint; txHash: Hex; product: string }) => void | Promise<void>;
 };
@@ -160,7 +162,15 @@ export function createSellerApp(o: SellerAppOptions) {
   const { signer, info, catalog, policy } = o;
   const me = signer.account.address;
   const domain = levlyDomain(info.chainId, info.levly);
-  const sessions = new Map<string, Session>();
+  const sessions = loadSessions(o.sessionsFile, (label) => catalog.get(label));
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  const saveSoon = () => {
+    if (!o.sessionsFile || saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      saveSessions(o.sessionsFile!, sessions);
+    }, 250);
+  };
   const usedDirect = new Set<string>();
   const log = o.log ?? ((l: string) => console.log(`[seller] ${l}`));
   const ttl = Math.min(QUOTE_LIFETIME, info.maxQuoteTtl);
@@ -393,10 +403,55 @@ export function createSellerApp(o: SellerAppOptions) {
   }
 
   async function handler(req: Request): Promise<Response> {
-    return withCors(await handle(req));
+    try {
+      return withCors(await handle(req));
+    } finally {
+      if (req.method === "POST") saveSoon();
+    }
   }
 
   return { handler, sessions };
+}
+
+type StoredSession = Omit<Session, "product" | "jobs" | "lastOffer" | "quotes"> & { product: string; jobs: string[]; lastOffer: string | null; quotes: unknown[]; savedAt: number };
+const SESSION_KEEP_SECONDS = 6 * 3600;
+
+/** Loads saved sessions, dropping ones older than six hours or whose product is gone. */
+export function loadSessions(file: string | undefined, product: (label: string) => Product | undefined): Map<string, Session> {
+  const out = new Map<string, Session>();
+  if (!file) return out;
+  const fs = process.getBuiltinModule("node:fs") as typeof import("node:fs");
+  let raw: Record<string, StoredSession>;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return out;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  for (const [id, s] of Object.entries(raw)) {
+    const p = product(s.product);
+    if (!p || now - s.savedAt > SESSION_KEEP_SECONDS) continue;
+    try {
+      out.set(id, { ...s, product: p, jobs: new Set(s.jobs), lastOffer: s.lastOffer === null ? null : BigInt(s.lastOffer), quotes: s.quotes.map((q) => fromWire(q)) });
+    } catch {
+      // a session that no longer parses is dropped
+    }
+  }
+  return out;
+}
+
+export function saveSessions(file: string, sessions: Map<string, Session>): void {
+  const fs = process.getBuiltinModule("node:fs") as typeof import("node:fs");
+  const path = process.getBuiltinModule("node:path") as typeof import("node:path");
+  const now = Math.floor(Date.now() / 1000);
+  const out: Record<string, StoredSession> = {};
+  for (const [id, s] of sessions) {
+    out[id] = { ...s, product: s.product.label, jobs: [...s.jobs], lastOffer: s.lastOffer === null ? null : s.lastOffer.toString(), quotes: s.quotes.map((q) => toWire(q)), savedAt: now };
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(out));
+  fs.renameSync(tmp, file);
 }
 
 /** ERC-8004 agent card of a hosted shop (undefined for a failed shop); agentId from the record, else `fallbackId`. */
@@ -473,7 +528,8 @@ export async function startSeller(env: Env = process.env) {
   if (info.chainId !== signer.chain.id) throw new Error("chain mismatch");
   const catalog = new Catalog(cfg.productsDir);
   const policy = cfg.policy === "fixed" ? fixedPolicy() : llmPolicy(await llmFromEnv(env, signer, info.token));
-  const app = createSellerApp({ signer, info, catalog, policy, sellerName: cfg.ensName });
+  const dataDir = (process.getBuiltinModule("node:path") as typeof import("node:path")).join(import.meta.dir, "..", "..", ".data");
+  const app = createSellerApp({ signer, info, catalog, policy, sellerName: cfg.ensName, sessionsFile: `${dataDir}/sessions-main.json` });
 
   let shops: ShopService | undefined;
   if (shopCfg) {
@@ -485,6 +541,7 @@ export async function startSeller(env: Env = process.env) {
       : ensRegistrar({ ownerKey: shopCfg.ensOwnerKey!, rpcUrl: shopCfg.sepoliaRpcUrl!, parentLabel: shopCfg.parentLabel });
     shops = new ShopService({
       store,
+      sessionsDir: dataDir,
       info,
       policy,
       registrar,
