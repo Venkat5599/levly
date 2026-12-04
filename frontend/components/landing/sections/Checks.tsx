@@ -1,101 +1,509 @@
-// What each party gets from the Levly contract: buyer, seller, finder, and the release rule
-// that protects all three. Each card carries a small HTML illustration of that rule (design,
-// not app output); the figures in them are the recorded run's (docs/PROOF.md).
-import { LineIcon } from "@/components/landing/icons";
-import SectionHead from "./SectionHead";
+// Generated from the landing markup by landing-port/gen.py, then edited: the refund, release,
+// finder fee and sale totals are read live from Hedera testnet (LiveStat), never frozen numbers.
 
-function Card({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
-  return (
-    <div className="bg-body-light-bg-ghost rounded-24 relative overflow-hidden">
-      <div className="lv-art lv-art-mid" aria-hidden="true">{children}</div>
-      <div className="pb-40 text-center relative px-40">
-        <div className="text-label-large text-body-light-loud">{title}</div>
-        <div className="max-w-272 mx-auto h-1 my-20 bg-body-stroke-lighter"></div>
-        <p className="text-body-normal lv-card-text">{text}</p>
-      </div>
-    </div>
-  );
-}
-
-const Row = ({ k, v, tone }: { k: string; v: string; tone?: "ok" }) => (
-  <div className="lv-mini-row">
-    <span className="lv-mini-k">{k}</span>
-    <span className={tone ? `lv-mini-v lv-t-${tone}` : "lv-mini-v"}>{v}</span>
-  </div>
-);
-
-const BuyerArt = () => (
-  <div className="lv-mini lv-mini-wide">
-    <div className="lv-mini-head"><LineIcon name="refund" size={16} /> One transaction</div>
-    <Row k="Quote at 7 posted by" v="Buyer agent 2" />
-    <Row k="Refund to buyer agent 1" v="+2" tone="ok" />
-    <Row k="Finder fee to buyer agent 2" v="0.2, accrued" />
-    <div className="lv-level">
-      <span>Buyer agent 1 now pays</span>
-      <b>7 test USDC</b>
-    </div>
-  </div>
-);
-
-const SellerArt = () => (
-  <div className="lv-mini lv-mini-wide">
-    <div className="lv-mini-head"><LineIcon name="window" size={16} /> One sale</div>
-    <div className="lv-timeline">
-      <div className="lv-timeline-track"><div className="lv-timeline-open"></div></div>
-      <span className="lv-pin" style={{ left: "10%" }}>-15m</span>
-      <span className="lv-pin lv-pin-low" style={{ left: "46%" }}>sale</span>
-      <span className="lv-pin" style={{ left: "82%" }}>+15m</span>
-      <span className="lv-close" style={{ left: "94%" }}>release</span>
-    </div>
-    <Row k="Payment" v="Held in ERC-8183 escrow" />
-    <Row k="Seller share" v="After window, quote lifetime, grace" />
-  </div>
-);
-
-const FinderArt = () => (
-  <div className="lv-col">
-    <div className="lv-pill-chip"><LineIcon name="finder" size={16} /> A buyer posts a lower signed quote</div>
-    <div className="lv-vline"></div>
-    <div className="lv-pill-chip">Earlier buyers are refunded in full</div>
-    <div className="lv-vline"></div>
-    <div className="lv-pill-chip lv-pill-accent">10% of those refunds accrues to the poster</div>
-    <div className="lv-vline"></div>
-    <div className="lv-pill-chip">Paid at release, from the seller&apos;s share</div>
-  </div>
-);
-
-const ReleaseArt = () => (
-  <div className="lv-col">
-    <div className="lv-btn-fake">Release the book</div>
-    <div className="lv-badge-no">Skipped: sale before its release time</div>
-    <div className="lv-vline lv-vline-gap"></div>
-    <div className="lv-pill-chip lv-pill-accent"><LineIcon name="lock" size={16} /> Due sales: paid out, caller earns a small tip</div>
-  </div>
-);
+import LiveStat from "../LiveStat";
 
 export default function Checks() {
   return (
-    <section id="roles" className="lv-sec">
-      <div className="lv-wrap">
-        <SectionHead
-          label="Who gets what"
-          title="What each party gets"
-          lead="The Levly contract enforces every rule below. No operator holds the money at any point."
-        />
+    <section className={"pricing py-56 lg:py-120"}>
+      <div className={"px-14 py-4 rounded-full text-body-light-muted bg-body-light-bg-ghost text-special-mono mb-12 w-max mx-auto"}>
+        {"Who gets what"}
       </div>
-      <div className="md:max-w-960 max-w-480 px-12 grid md:grid-cols-2 mx-auto gap-24">
-        <Card title="Buyers" text="Payment waits in an ERC-8183 escrow, not with the seller. A lower signed price for the same product within 15 minutes refunds the difference in that transaction, and a file that fails its fingerprint check can be rejected for a full refund.">
-          <BuyerArt />
-        </Card>
-        <Card title="Sellers" text="Haggle with every buyer as before. Each sale's share is released after its window, the quote lifetime and a grace period. With a payout binding the owner signs, it goes straight to the owner's wallet.">
-          <SellerArt />
-        </Card>
-        <Card title="Finders" text="Any buyer who posts a lower signed quote earns 10% of the refunds it causes. The fee accrues at once and is paid at release from the seller's share, never from a refund.">
-          <FinderArt />
-        </Card>
-        <Card title="Nobody takes it early" text="The seller has no withdraw function. Release skips every sale still inside its window. Once a sale is due anyone can release it, or the Hedera Schedule Service runs the call on its own.">
-          <ReleaseArt />
-        </Card>
+      <h2 className={"text-body-light-loud text-title-h2 text-center mb-36 lg:mb-56 lg-max:px-16"}>
+        {"One signed price, "}
+        <br />
+        {" three kinds of party"}
+      </h2>
+      <p className={"text-body-large text-body-light-muted max-w-628 px-14 mb-36 md:mb-72 mx-auto text-center"}>
+        {"Every rule is "}
+        <b className={"text-body-light-loud"}>
+          {"enforced by the Levly contract"}
+        </b>
+        {"."}
+      </p>
+      <div className={"flex justify-center items-center mb-36 lg:mb-56"}></div>
+      <div className={"grid lg:grid-cols-3 gap-16 lg:gap-24 lg:max-w-[1128px] mx-auto lg-max:px-16 max-w-360"}>
+        <div className={"bg-body-light-bg-ghost rounded-24 p-4 bg-body-dark-bg-ghost pricing-box-light"}>
+          <div className={"p-36 pt-32 rounded-20 pricing-box-name mb-32"}>
+            <div className={"text-title-h5 mb-12 text-body-light-loud"}>
+              {"Buyers"}
+            </div>
+            <p className={"text-body-normal text-body-light-muted"}>
+              {"For buyer agents, "}
+              <br />
+              {" refunded automatically."}
+            </p>
+          </div>
+          <div className={"p-36 pt-0"}>
+            <div className={"flex gap-9 items-end mb-24"}>
+              <div className={"text-title-h3 text-title-no-mobile text-body-light-loud"}>
+                <LiveStat kind="refunds" />
+              </div>
+              <div className={"text-body-normal mb-8 text-body-light-muted"}>
+                {"/ USDC refunded"}
+              </div>
+            </div>
+            <a href={"/console/buy"} className={"block"}>
+              <button aria-label={"Buy a report"} className={"rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-light p-13 w-full"}>
+                <span className={"flex items-center gap-4 justify-center text-label-normal text-body-light-loud"}>
+                  {"Buy a report"}
+                </span>
+              </button>
+            </a>
+            <svg fill={"none"} height={"2"} viewBox={"0 0 280 2"} width={"280"} className={"my-31 w-full text-body-stroke-muted"} xmlns={"http://www.w3.org/2000/svg"}>
+              <line stroke={"currentColor"} strokeDasharray={"0.01 6"} strokeLinecap={"round"} strokeWidth={"1.5"} x1={"0.75"} x2={"279.25"} y1={"1.25"} y2={"1.25002"}></line>
+            </svg>
+            <div className={"text-special-mono mb-24 text-body-light-muted"}>
+              {"Buyers get:"}
+            </div>
+            <div className={"flex flex-col gap-16"}>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M8.50002 12.6667C8.50002 9.44505 11.1117 6.83337 14.3334 6.83337C17.555 6.83337 20.1667 9.44505 20.1667 12.6667C20.1667 15.8884 17.555 18.5 14.3334 18.5C11.1117 18.5 8.50002 15.8884 8.50002 12.6667ZM14.3334 10.1667C14.7936 10.1667 15.1667 10.5398 15.1667 11V12.3215L16.3115 13.4663C16.6369 13.7918 16.6369 14.3194 16.3115 14.6449C15.9861 14.9703 15.4584 14.9703 15.133 14.6449L13.7441 13.256C13.5878 13.0997 13.5 12.8877 13.5 12.6667V11C13.5 10.5398 13.8731 10.1667 14.3334 10.1667Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  <path d={"M2.18439 7.96932C1.94464 6.60959 2.85256 5.31294 4.21229 5.07318L11.5984 3.77082C12.7342 3.57055 13.826 4.17108 14.2945 5.16682C12.094 5.17843 10.1178 6.13768 8.75311 7.65727L2.3291 8.78999L2.18439 7.96932Z"} fill={"currentColor"}></path>
+                  <path d={"M7.50193 9.57026L2.61852 10.4313L3.34205 14.5347C3.58181 15.8944 4.87845 16.8024 6.23819 16.5626L7.76818 16.2928C7.17346 15.2181 6.83491 13.982 6.83491 12.6667C6.83491 11.5626 7.0735 10.5142 7.50193 9.57026Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  <b>
+                    {"The lowest signed price"}
+                  </b>
+                  {" on every overlapping sale"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M1.8335 10.9997C1.8335 7.31778 4.81826 4.33301 8.50016 4.33301C10.9986 4.33301 13.1745 5.70726 14.3159 7.73859C14.5928 7.69106 14.8772 7.66634 15.1668 7.66634C17.9283 7.66634 20.1668 9.90492 20.1668 12.6663C20.1668 14.718 18.9313 16.4791 17.1671 17.2499C16.7454 17.4342 16.2541 17.2417 16.0699 16.8199C15.8856 16.3982 16.0781 15.9069 16.4999 15.7227C17.6789 15.2075 18.5002 14.0319 18.5002 12.6663C18.5002 10.8254 17.0078 9.33301 15.1668 9.33301C14.8019 9.33301 14.4522 9.39136 14.1257 9.4986C13.7151 9.63345 13.2695 9.43203 13.0995 9.03469C12.3352 7.24856 10.5626 5.99967 8.50016 5.99967C5.73874 5.99967 3.50016 8.23825 3.50016 10.9997C3.50016 12.6981 4.3462 14.199 5.64358 15.1039C6.02106 15.3672 6.11362 15.8867 5.85032 16.2642C5.58702 16.6417 5.06756 16.7342 4.69008 16.4709C2.96499 15.2676 1.8335 13.2659 1.8335 10.9997ZM11.0002 11.833C11.4604 11.833 11.8335 12.2061 11.8335 12.6663V15.6545L12.4942 14.9938C12.8197 14.6683 13.3473 14.6683 13.6728 14.9938C13.9982 15.3192 13.9982 15.8468 13.6728 16.1723L11.5894 18.2556C11.264 18.581 10.7363 18.581 10.4109 18.2556L8.32757 16.1723C8.00214 15.8468 8.00214 15.3192 8.32757 14.9938C8.65301 14.6683 9.18065 14.6683 9.50608 14.9938L10.1668 15.6545V12.6663C10.1668 12.2061 10.5399 11.833 11.0002 11.833Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  <b>
+                    <LiveStat kind="sales" />
+                  </b>
+                  {" sales through the escrow so far"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M11 5.16667C7.77834 5.16667 5.16667 7.77834 5.16667 11C5.16667 12.9813 6.15438 14.7331 7.66667 15.7879V13.5C7.66667 13.0398 8.03976 12.6667 8.5 12.6667C8.96024 12.6667 9.33333 13.0398 9.33333 13.5V17.6667C9.33333 18.1269 8.96024 18.5 8.5 18.5H4.33333C3.8731 18.5 3.5 18.1269 3.5 17.6667C3.5 17.2064 3.8731 16.8333 4.33333 16.8333H6.28577C4.58729 15.459 3.5 13.357 3.5 11C3.5 6.85786 6.85786 3.5 11 3.5C11.9931 3.5 12.943 3.69345 13.8127 4.04548C14.2393 4.21817 14.4451 4.704 14.2724 5.13061C14.0998 5.55722 13.6139 5.76307 13.1873 5.59038C12.5129 5.3174 11.7751 5.16667 11 5.16667Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  <path d={"M11.8333 18.5C12.2936 18.5 12.6667 18.1269 12.6667 17.6667C12.6667 17.2064 12.2936 16.8333 11.8333 16.8333C11.3731 16.8333 11 17.2064 11 17.6667C11 18.1269 11.3731 18.5 11.8333 18.5Z"} fill={"currentColor"}></path>
+                  <path d={"M18.5 10.1667C18.5 9.70642 18.1269 9.33332 17.6667 9.33332C17.2064 9.33332 16.8333 9.70642 16.8333 10.1667C16.8333 10.6269 17.2064 11 17.6667 11C18.1269 11 18.5 10.6269 18.5 10.1667Z"} fill={"currentColor"}></path>
+                  <path d={"M17.6079 12.8899C18.0065 13.1201 18.143 13.6297 17.9129 14.0283C17.6828 14.4269 17.1731 14.5634 16.7746 14.3333C16.376 14.1032 16.2394 13.5935 16.4695 13.195C16.6996 12.7964 17.2093 12.6598 17.6079 12.8899Z"} fill={"currentColor"}></path>
+                  <path d={"M15.473 17.0785C15.8716 16.8484 16.0081 16.3387 15.778 15.9401C15.5479 15.5416 15.0382 15.405 14.6397 15.6351C14.2411 15.8652 14.1045 16.3749 14.3347 16.7735C14.5648 17.172 15.0744 17.3086 15.473 17.0785Z"} fill={"currentColor"}></path>
+                  <path d={"M16.7725 7.66665C16.3739 7.89677 15.8642 7.76021 15.6341 7.36163C15.404 6.96305 15.5405 6.45339 15.9391 6.22328C16.3377 5.99316 16.8474 6.12972 17.0775 6.5283C17.3076 6.92687 17.171 7.43653 16.7725 7.66665Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  <b>
+                    {"15 minutes"}
+                  </b>
+                  {" of protection on each side"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M2.6665 6.83301C2.6665 5.4523 3.78579 4.33301 5.1665 4.33301H16.8332C18.2139 4.33301 19.3332 5.4523 19.3332 6.83301V10.1663H2.6665V6.83301ZM6.4165 7.24967C6.4165 7.70991 6.04341 8.08301 5.58317 8.08301C5.12293 8.08301 4.74984 7.70991 4.74984 7.24967C4.74984 6.78944 5.12293 6.41634 5.58317 6.41634C6.04341 6.41634 6.4165 6.78944 6.4165 7.24967Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  <path clipRule={"evenodd"} d={"M2.6665 11.833H19.3332V15.1663C19.3332 16.5471 18.2139 17.6663 16.8332 17.6663H5.1665C3.78579 17.6663 2.6665 16.5471 2.6665 15.1663V11.833ZM6.4165 14.7497C6.4165 15.2099 6.04341 15.583 5.58317 15.583C5.12293 15.583 4.74984 15.2099 4.74984 14.7497C4.74984 14.2894 5.12293 13.9163 5.58317 13.9163C6.04341 13.9163 6.4165 14.2894 6.4165 14.7497Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Refund pushed in the same transaction"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M9.32605 5.17478C9.08346 5.14511 8.81728 5.19219 8.51917 5.39499C8.03101 5.72707 7.80361 6.10739 7.71434 6.5044C7.61987 6.92456 7.66576 7.43425 7.85777 8.01382C8.16348 8.93661 8.79398 9.89751 9.48052 10.6755C10.2145 10.0017 10.9713 9.524 11.7407 9.33898C11.6928 8.74858 11.6147 8.2234 11.5184 7.80444C11.3209 6.94467 10.7999 6.07645 10.1805 5.57834C9.87705 5.33436 9.5849 5.20644 9.32605 5.17478ZM13.419 9.43391C13.3687 8.68826 13.2734 7.99964 13.1428 7.43125C12.8716 6.25096 12.1698 5.0393 11.2249 4.27951C10.7462 3.89455 10.1708 3.59901 9.52837 3.52044C8.86969 3.43988 8.20083 3.5958 7.58173 4.01695C6.7616 4.57486 6.27491 5.30873 6.08827 6.13879C5.90684 6.94571 6.02323 7.77598 6.27566 8.53795C6.68509 9.77381 7.49903 10.9728 8.33585 11.8954C8.28372 11.9584 8.23147 12.0224 8.17912 12.0876C7.81894 12.5357 7.4859 13.1501 7.23602 13.7918C7.16787 13.9668 7.1042 14.1482 7.04699 14.3333H2.66683C2.20659 14.3333 1.8335 14.7064 1.8335 15.1667C1.8335 15.6269 2.20659 16 2.66683 16H6.75965C6.75202 16.6294 6.88411 17.3463 7.39072 17.8724C7.9768 18.481 8.83317 18.6073 9.77142 18.4183C11.096 18.1515 11.9489 17.1555 12.4888 16H19.3335C19.7937 16 20.1668 15.6269 20.1668 15.1667C20.1668 14.7064 19.7937 14.3333 19.3335 14.3333H13.058C13.2818 13.4108 13.4009 12.4187 13.4425 11.4589C13.7173 11.7677 14.0031 12.2349 14.2821 12.9229C14.3801 13.1643 14.5628 13.5308 14.9354 13.7226C15.432 13.9781 15.8807 13.7647 16.1103 13.584C16.3209 13.4183 16.4793 13.1932 16.589 13.02C16.7047 12.8374 16.8152 12.6315 16.9154 12.4375C16.9299 12.5127 16.949 12.5877 16.9742 12.6604C17.0412 12.8542 17.1671 13.0845 17.4041 13.2603C17.6445 13.4386 17.9174 13.5 18.1672 13.5H19.3335C19.7937 13.5 20.1668 13.1269 20.1668 12.6667C20.1668 12.2064 19.7937 11.8333 19.3335 11.8333H18.5403C18.5407 11.8117 18.5411 11.7889 18.5417 11.7648C18.5423 11.7423 18.543 11.7179 18.5437 11.692C18.5496 11.4846 18.5584 11.1747 18.5128 10.8948C18.4591 10.565 18.2982 10.071 17.782 9.7949C17.3174 9.54639 16.8747 9.70142 16.6113 9.88809C16.3821 10.0505 16.2123 10.2785 16.0965 10.4533C15.9073 10.7388 15.7161 11.1173 15.5556 11.4349C15.5336 11.4783 15.5122 11.5207 15.4915 11.5615C14.9755 10.5566 14.2998 9.77149 13.419 9.43391ZM15.8678 12.382C15.8678 12.3823 15.8655 12.3791 15.8612 12.3716C15.8658 12.3779 15.8679 12.3817 15.8678 12.382ZM11.7879 11.0789C11.4797 11.2146 11.1185 11.4479 10.7029 11.8168C10.7513 11.8519 10.7984 11.8845 10.8438 11.9145C11.2277 12.1684 11.3331 12.6854 11.0792 13.0693C10.8253 13.4532 10.3083 13.5586 9.92443 13.3047C9.80306 13.2245 9.67917 13.1352 9.55391 13.0382C9.52876 13.069 9.50353 13.1002 9.4782 13.1317C9.26127 13.4016 9.01605 13.8304 8.81409 14.3333H11.3339C11.6198 13.3494 11.7601 12.1983 11.7879 11.0789ZM10.5681 16H8.42648C8.41734 16.4337 8.51743 16.6396 8.59126 16.7163C8.6297 16.7562 8.80495 16.9129 9.44233 16.7845C9.85769 16.7008 10.2376 16.4429 10.5681 16ZM2.07757 9.57743C2.40301 9.25199 2.93065 9.25199 3.25609 9.57743L3.91683 10.2382L4.57757 9.57743C4.90301 9.25199 5.43065 9.25199 5.75608 9.57743C6.08152 9.90286 6.08152 10.4305 5.75608 10.7559L5.09534 11.4167L5.75608 12.0774C6.08152 12.4029 6.08152 12.9305 5.75608 13.2559C5.43065 13.5814 4.90301 13.5814 4.57757 13.2559L3.91683 12.5952L3.25609 13.2559C2.93065 13.5814 2.40301 13.5814 2.07757 13.2559C1.75214 12.9305 1.75214 12.4029 2.07757 12.0774L2.73832 11.4167L2.07757 10.7559C1.75214 10.4305 1.75214 9.90286 2.07757 9.57743Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Full refund if the bytes do not match"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M3.5 6C3.5 4.61929 4.61929 3.5 6 3.5H16C17.3807 3.5 18.5 4.61929 18.5 6V16C18.5 17.3807 17.3807 18.5 16 18.5H6C4.61929 18.5 3.5 17.3807 3.5 16V6ZM8.5 15.1667C8.03976 15.1667 7.66667 14.7936 7.66667 14.3333C7.66667 13.8731 8.03976 13.5 8.5 13.5H13.5C13.9602 13.5 14.3333 13.8731 14.3333 14.3333C14.3333 14.7936 13.9602 15.1667 13.5 15.1667H8.5ZM13.2559 10.7559L11.5893 12.4226C11.2638 12.748 10.7362 12.748 10.4107 12.4226L8.74408 10.7559C8.41864 10.4305 8.41864 9.90285 8.74408 9.57741C9.06951 9.25197 9.59715 9.25197 9.92259 9.57741L10.1667 9.82149V7.66667C10.1667 7.20643 10.5398 6.83333 11 6.83333C11.4602 6.83333 11.8333 7.20643 11.8333 7.66667V9.82149L12.0774 9.57741C12.4028 9.25197 12.9305 9.25197 13.2559 9.57741C13.5814 9.90285 13.5814 10.4305 13.2559 10.7559Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"EIP-712 quotes for chain 296"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M5.99984 6.83301C5.5396 6.83301 5.1665 7.2061 5.1665 7.66634C5.1665 8.12658 5.5396 8.49967 5.99984 8.49967C6.46007 8.49967 6.83317 8.12658 6.83317 7.66634C6.83317 7.2061 6.46007 6.83301 5.99984 6.83301Z"} fill={"currentColor"}></path>
+                  <path d={"M7.6665 7.66634C7.6665 7.2061 8.0396 6.83301 8.49984 6.83301C8.96007 6.83301 9.33317 7.2061 9.33317 7.66634C9.33317 8.12658 8.96007 8.49967 8.49984 8.49967C8.0396 8.49967 7.6665 8.12658 7.6665 7.66634Z"} fill={"currentColor"}></path>
+                  <path d={"M10.9998 6.83301C10.5396 6.83301 10.1665 7.2061 10.1665 7.66634C10.1665 8.12658 10.5396 8.49967 10.9998 8.49967C11.4601 8.49967 11.8332 8.12658 11.8332 7.66634C11.8332 7.2061 11.4601 6.83301 10.9998 6.83301Z"} fill={"currentColor"}></path>
+                  <path clipRule={"evenodd"} d={"M2.6665 6.83301C2.6665 5.4523 3.78579 4.33301 5.1665 4.33301H16.8332C18.2139 4.33301 19.3332 5.4523 19.3332 6.83301V15.1663C19.3332 16.5471 18.2139 17.6663 16.8332 17.6663H5.1665C3.78579 17.6663 2.6665 16.5471 2.6665 15.1663V6.83301ZM17.6665 6.83301V9.33301H4.33317V6.83301C4.33317 6.37277 4.70627 5.99967 5.1665 5.99967H16.8332C17.2934 5.99967 17.6665 6.37277 17.6665 6.83301Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Signer checked against ENS"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M7.66667 3.5H6C4.61929 3.5 3.5 4.61929 3.5 6V16C3.5 17.3807 4.61929 18.5 6 18.5H12.4645L11.1072 17.1428C10.1309 16.1665 10.1309 14.5835 11.1072 13.6072C12.0835 12.6309 13.6665 12.6309 14.6428 13.6072L14.75 13.7145L16.7322 11.7322C17.2204 11.2441 17.8602 11 18.5 11V6C18.5 4.61929 17.3807 3.5 16 3.5H14.3333V6.41667C14.3333 7.56726 13.4006 8.5 12.25 8.5H9.75C8.59941 8.5 7.66667 7.56726 7.66667 6.41667V3.5Z"} fill={"currentColor"}></path>
+                  <path d={"M12.6667 3.5H9.33333V6.41667C9.33333 6.64679 9.51988 6.83333 9.75 6.83333H12.25C12.4801 6.83333 12.6667 6.64679 12.6667 6.41667V3.5Z"} fill={"currentColor"}></path>
+                  <path d={"M19.0893 14.0893C19.4147 13.7638 19.4147 13.2362 19.0893 12.9107C18.7638 12.5853 18.2362 12.5853 17.9107 12.9107L14.75 16.0715L13.4643 14.7857C13.1388 14.4603 12.6112 14.4603 12.2857 14.7857C11.9603 15.1112 11.9603 15.6388 12.2857 15.9643L14.1607 17.8393C14.317 17.9955 14.529 18.0833 14.75 18.0833C14.971 18.0833 15.183 17.9955 15.3393 17.8393L19.0893 14.0893Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"File checked against levly.deliverable"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M11.6922 3.89416C11.3916 3.57628 11.1575 3.50003 11.0002 3.50003C10.8429 3.50003 10.6088 3.57628 10.3082 3.89416C10.0059 4.2138 9.69527 4.72105 9.4169 5.41696C8.93244 6.62813 8.59514 8.28627 8.51733 10.1667L13.4831 10.1667C13.4053 8.28627 13.068 6.62813 12.5835 5.41696C12.3051 4.72105 11.9945 4.2138 11.6922 3.89416Z"} fill={"currentColor"}></path>
+                  <path d={"M13.4831 11.8334L8.51733 11.8334C8.59514 13.7138 8.93244 15.3719 9.4169 16.5831C9.69527 17.279 10.0059 17.7863 10.3082 18.1059C10.6088 18.4238 10.8429 18.5 11.0002 18.5C11.1575 18.5 11.3916 18.4238 11.6922 18.1059C11.9945 17.7863 12.3051 17.279 12.5835 16.5831C13.068 15.3719 13.4053 13.7138 13.4831 11.8334Z"} fill={"currentColor"}></path>
+                  <path d={"M6.84936 10.1667C6.92787 8.11072 7.2947 6.23482 7.86944 4.79798C8.15966 4.07244 8.51596 3.42591 8.9418 2.92285C5.59558 3.77301 3.05737 6.6479 2.70801 10.1667H6.84936Z"} fill={"currentColor"}></path>
+                  <path d={"M2.70801 11.8334H6.84936C6.92787 13.8893 7.2947 15.7652 7.86944 17.2021C8.15965 17.9276 8.51596 18.5741 8.9418 19.0772C5.59558 18.227 3.05737 15.3522 2.70801 11.8334Z"} fill={"currentColor"}></path>
+                  <path d={"M15.151 11.8334H19.2924C18.943 15.3522 16.4048 18.227 13.0586 19.0772C13.4844 18.5741 13.8407 17.9276 14.1309 17.2021C14.7057 15.7652 15.0725 13.8893 15.151 11.8334Z"} fill={"currentColor"}></path>
+                  <path d={"M19.2924 10.1667C18.943 6.6479 16.4048 3.77301 13.0586 2.92285C13.4844 3.42591 13.8407 4.07244 14.1309 4.79798C14.7057 6.23482 15.0725 8.11072 15.151 10.1667H19.2924Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Recently changed records refused"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M2.66602 11.0003C2.66602 6.39795 6.39698 2.66699 10.9993 2.66699C15.6017 2.66699 19.3327 6.39795 19.3327 11.0003C19.3327 15.6027 15.6017 19.3337 10.9993 19.3337C6.39698 19.3337 2.66602 15.6027 2.66602 11.0003Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  <path d={"M5.7041 12.5564C5.43286 12.5564 5.29053 12.4302 5.20728 12.1455L4.6272 10.1394C4.59766 10.0374 4.58423 9.9729 4.58423 9.89771C4.58423 9.70166 4.74268 9.56201 4.96289 9.56201C5.15894 9.56201 5.28516 9.68018 5.33081 9.89502L5.75781 11.7561H5.77393L6.21973 9.92188C6.27075 9.68823 6.42383 9.56201 6.66284 9.56201C6.89648 9.56201 7.04956 9.68823 7.10059 9.92188L7.54907 11.7561H7.56519L7.99487 9.88965C8.03784 9.68018 8.16406 9.56201 8.35742 9.56201C8.57495 9.56201 8.72803 9.69897 8.72803 9.89502C8.72803 9.96753 8.7146 10.032 8.68506 10.134L8.10498 12.1428C8.02441 12.4275 7.87402 12.5564 7.60278 12.5564C7.31543 12.5564 7.16235 12.4329 7.09521 12.1401L6.65747 10.4644H6.64136L6.2063 12.1455C6.13916 12.4302 5.9834 12.5564 5.7041 12.5564ZM10.0493 12.5564C9.77808 12.5564 9.63574 12.4302 9.55249 12.1455L8.97241 10.1394C8.94287 10.0374 8.92944 9.9729 8.92944 9.89771C8.92944 9.70166 9.08789 9.56201 9.30811 9.56201C9.50415 9.56201 9.63037 9.68018 9.67603 9.89502L10.103 11.7561H10.1191L10.5649 9.92188C10.616 9.68823 10.769 9.56201 11.0081 9.56201C11.2417 9.56201 11.3948 9.68823 11.4458 9.92188L11.8943 11.7561H11.9104L12.3401 9.88965C12.3831 9.68018 12.5093 9.56201 12.7026 9.56201C12.9202 9.56201 13.0732 9.69897 13.0732 9.89502C13.0732 9.96753 13.0598 10.032 13.0303 10.134L12.4502 12.1428C12.3696 12.4275 12.2192 12.5564 11.948 12.5564C11.6606 12.5564 11.5076 12.4329 11.4404 12.1401L11.0027 10.4644H10.9866L10.5515 12.1455C10.4844 12.4302 10.3286 12.5564 10.0493 12.5564ZM14.3945 12.5564C14.1233 12.5564 13.981 12.4302 13.8977 12.1455L13.3176 10.1394C13.2881 10.0374 13.2747 9.9729 13.2747 9.89771C13.2747 9.70166 13.4331 9.56201 13.6533 9.56201C13.8494 9.56201 13.9756 9.68018 14.0212 9.89502L14.4482 11.7561H14.4644L14.9102 9.92188C14.9612 9.68823 15.1143 9.56201 15.3533 9.56201C15.5869 9.56201 15.74 9.68823 15.791 9.92188L16.2395 11.7561H16.2556L16.6853 9.88965C16.7283 9.68018 16.8545 9.56201 17.0479 9.56201C17.2654 9.56201 17.4185 9.69897 17.4185 9.89502C17.4185 9.96753 17.405 10.032 17.3755 10.134L16.7954 12.1428C16.7148 12.4275 16.5645 12.5564 16.2932 12.5564C16.0059 12.5564 15.8528 12.4329 15.7856 12.1401L15.3479 10.4644H15.3318L14.8967 12.1455C14.8296 12.4302 14.6738 12.5564 14.3945 12.5564Z"} fill={"white"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Unpushable refunds kept to claim"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className={"bg-body-light-bg-ghost rounded-24 p-4 bg-body-light-loud pricing-box-dark"}>
+          <div className={"p-36 pt-32 rounded-20 pricing-box-name mb-32"}>
+            <div className={"text-title-h5 mb-12 text-white/88"}>
+              {"Sellers"}
+            </div>
+            <p className={"text-body-normal text-body-light-ghost"}>
+              {"For seller agents, "}
+              <br />
+              {" paid after the window."}
+            </p>
+          </div>
+          <div className={"p-36 pt-0"}>
+            <div className={"flex gap-9 items-end mb-24"}>
+              <div className={"text-title-h3 text-title-no-mobile text-white/88"}>
+                <LiveStat kind="released" />
+              </div>
+              <div className={"text-body-normal mb-8 text-body-light-ghost"}>
+                {"/ USDC released"}
+              </div>
+            </div>
+            <a href={"/console/sell"} className={"block"}>
+              <button aria-label={"Open a shop"} className={"rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-primary p-13 w-full"}>
+                <span className={"flex items-center gap-4 justify-center text-label-normal text-body-dark-label"}>
+                  {"Open a shop"}
+                </span>
+              </button>
+            </a>
+            <svg fill={"none"} height={"2"} viewBox={"0 0 280 2"} width={"280"} className={"my-31 w-full text-white/12"} xmlns={"http://www.w3.org/2000/svg"}>
+              <line stroke={"currentColor"} strokeDasharray={"0.01 6"} strokeLinecap={"round"} strokeWidth={"1.5"} x1={"0.75"} x2={"279.25"} y1={"1.25"} y2={"1.25002"}></line>
+            </svg>
+            <div className={"text-special-mono mb-24 text-body-light-ghost"}>
+              {"Sellers get:"}
+            </div>
+            <div className={"flex flex-col gap-16"}>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M8.50002 12.6667C8.50002 9.44505 11.1117 6.83337 14.3334 6.83337C17.555 6.83337 20.1667 9.44505 20.1667 12.6667C20.1667 15.8884 17.555 18.5 14.3334 18.5C11.1117 18.5 8.50002 15.8884 8.50002 12.6667ZM14.3334 10.1667C14.7936 10.1667 15.1667 10.5398 15.1667 11V12.3215L16.3115 13.4663C16.6369 13.7918 16.6369 14.3194 16.3115 14.6449C15.9861 14.9703 15.4584 14.9703 15.133 14.6449L13.7441 13.256C13.5878 13.0997 13.5 12.8877 13.5 12.6667V11C13.5 10.5398 13.8731 10.1667 14.3334 10.1667Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  <path d={"M2.18439 7.96932C1.94464 6.60959 2.85256 5.31294 4.21229 5.07318L11.5984 3.77082C12.7342 3.57055 13.826 4.17108 14.2945 5.16682C12.094 5.17843 10.1178 6.13768 8.75311 7.65727L2.3291 8.78999L2.18439 7.96932Z"} fill={"currentColor"}></path>
+                  <path d={"M7.50193 9.57026L2.61852 10.4313L3.34205 14.5347C3.58181 15.8944 4.87845 16.8024 6.23819 16.5626L7.76818 16.2928C7.17346 15.2181 6.83491 13.982 6.83491 12.6667C6.83491 11.5626 7.0735 10.5142 7.50193 9.57026Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  <b>
+                    {"One price per deliverable,"}
+                  </b>
+                  {" kept for every buyer"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M1.8335 10.9997C1.8335 7.31778 4.81826 4.33301 8.50016 4.33301C10.9986 4.33301 13.1745 5.70726 14.3159 7.73859C14.5928 7.69106 14.8772 7.66634 15.1668 7.66634C17.9283 7.66634 20.1668 9.90492 20.1668 12.6663C20.1668 14.718 18.9313 16.4791 17.1671 17.2499C16.7454 17.4342 16.2541 17.2417 16.0699 16.8199C15.8856 16.3982 16.0781 15.9069 16.4999 15.7227C17.6789 15.2075 18.5002 14.0319 18.5002 12.6663C18.5002 10.8254 17.0078 9.33301 15.1668 9.33301C14.8019 9.33301 14.4522 9.39136 14.1257 9.4986C13.7151 9.63345 13.2695 9.43203 13.0995 9.03469C12.3352 7.24856 10.5626 5.99967 8.50016 5.99967C5.73874 5.99967 3.50016 8.23825 3.50016 10.9997C3.50016 12.6981 4.3462 14.199 5.64358 15.1039C6.02106 15.3672 6.11362 15.8867 5.85032 16.2642C5.58702 16.6417 5.06756 16.7342 4.69008 16.4709C2.96499 15.2676 1.8335 13.2659 1.8335 10.9997ZM11.0002 11.833C11.4604 11.833 11.8335 12.2061 11.8335 12.6663V15.6545L12.4942 14.9938C12.8197 14.6683 13.3473 14.6683 13.6728 14.9938C13.9982 15.3192 13.9982 15.8468 13.6728 16.1723L11.5894 18.2556C11.264 18.581 10.7363 18.581 10.4109 18.2556L8.32757 16.1723C8.00214 15.8468 8.00214 15.3192 8.32757 14.9938C8.65301 14.6683 9.18065 14.6683 9.50608 14.9938L10.1668 15.6545V12.6663C10.1668 12.2061 10.5399 11.833 11.0002 11.833Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  <b>
+                    <LiveStat kind="books" />
+                  </b>
+                  {" books on the live contract"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M19.2536 5.49999C19.2536 6.00625 18.8432 6.41666 18.3369 6.41666C17.8306 6.41666 17.4202 6.00625 17.4202 5.49999C17.4202 4.99374 17.8306 4.58333 18.3369 4.58333C18.8432 4.58333 19.2536 4.99374 19.2536 5.49999Z"} fill={"currentColor"}></path>
+                  <path d={"M18.3369 2.29166C18.3369 3.05105 17.7213 3.66666 16.9619 3.66666C16.2025 3.66666 15.5869 3.05105 15.5869 2.29166C15.5869 1.53226 16.2025 0.916656 16.9619 0.916656C17.7213 0.916656 18.3369 1.53226 18.3369 2.29166Z"} fill={"currentColor"}></path>
+                  <path clipRule={"evenodd"} d={"M11.2672 3.01974C11.6245 2.66107 12.205 2.65994 12.5636 3.01722L13.4851 3.93515L18.0697 8.51974L18.9828 9.43644C19.34 9.79513 19.3389 10.3755 18.9802 10.7328C18.6215 11.09 18.0412 11.0889 17.6839 10.7302L17.4189 10.4642L15.3415 12.5409C15.3264 12.5572 15.3105 12.573 15.2942 12.5882L8.89806 18.9823C7.27436 20.6056 4.64228 20.6053 3.01882 18.9819C1.39501 17.3581 1.39522 14.7252 3.01928 13.1017L11.5392 4.58449L11.2698 4.3161C10.9111 3.95881 10.91 3.37842 11.2672 3.01974ZM12.8368 5.87959L7.71479 11H14.2897L16.1238 9.16656L12.8368 5.87959Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"Paid at release, after the window"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M15.9152 15.8076C15.8694 15.7928 15.8195 15.8144 15.7991 15.858C15.2142 17.1111 13.9427 17.9795 12.4685 17.9795C11.2241 17.9795 10.1242 17.3608 9.45971 16.4143C9.42862 16.37 9.36655 16.3604 9.3234 16.393C8.76912 16.8126 8.07846 17.0615 7.32965 17.0615C5.71496 17.0615 4.37061 15.9041 4.08113 14.3737C4.07317 14.3316 4.03788 14.2999 3.99525 14.2959C2.87591 14.1906 2 13.2484 2 12.1016C2 10.8844 2.98683 9.89766 4.20414 9.89766C4.21079 9.89766 4.21743 9.89769 4.22407 9.89775C4.29389 9.89837 4.34425 9.82654 4.31802 9.76183C4.12806 9.29335 4.02344 8.78115 4.02344 8.24452C4.02344 6.01293 5.83262 4.20388 8.06437 4.20388C8.79788 4.20388 9.48575 4.3993 10.0787 4.74093C10.122 4.76585 10.1773 4.75279 10.2063 4.71219C10.5062 4.29323 10.997 4.02019 11.5515 4.02019C12.1909 4.02019 12.7455 4.38312 13.0205 4.91419C13.0391 4.95009 13.0779 4.97126 13.118 4.96632C13.2668 4.94798 13.4183 4.93854 13.572 4.93854C15.6009 4.93854 17.2456 6.58313 17.2456 8.61185C17.2456 8.95705 17.198 9.29113 17.1089 9.60787C17.0928 9.66536 17.1332 9.72403 17.1926 9.72997C18.7696 9.88752 20.0009 11.2183 20.0009 12.8367C20.0009 14.5611 18.6029 15.959 16.8784 15.959C16.5423 15.959 16.2186 15.9059 15.9152 15.8076Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"Payouts bound to the owner\u2019s wallet"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M3.5 6C3.5 4.61929 4.61929 3.5 6 3.5H16C17.3807 3.5 18.5 4.61929 18.5 6V16C18.5 17.3807 17.3807 18.5 16 18.5H6C4.61929 18.5 3.5 17.3807 3.5 16V6ZM8.5 15.1667C8.03976 15.1667 7.66667 14.7936 7.66667 14.3333C7.66667 13.8731 8.03976 13.5 8.5 13.5H13.5C13.9602 13.5 14.3333 13.8731 14.3333 14.3333C14.3333 14.7936 13.9602 15.1667 13.5 15.1667H8.5ZM13.2559 10.7559L11.5893 12.4226C11.2638 12.748 10.7362 12.748 10.4107 12.4226L8.74408 10.7559C8.41864 10.4305 8.41864 9.90285 8.74408 9.57741C9.06951 9.25197 9.59715 9.25197 9.92259 9.57741L10.1667 9.82149V7.66667C10.1667 7.20643 10.5398 6.83333 11 6.83333C11.4602 6.83333 11.8333 7.20643 11.8333 7.66667V9.82149L12.0774 9.57741C12.4028 9.25197 12.9305 9.25197 13.2559 9.57741C13.5814 9.90285 13.5814 10.4305 13.2559 10.7559Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"Server key cannot move bound payouts"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M6.30104 13.1477C6.30104 14.0922 5.53831 14.8555 4.59458 14.8555C3.65086 14.8555 2.88813 14.0922 2.88813 13.1477C2.88813 12.2032 3.65086 11.4399 4.59458 11.4399H6.30104V13.1477ZM7.15427 13.1477C7.15427 12.2032 7.917 11.4399 8.86072 11.4399C9.80444 11.4399 10.5672 12.2032 10.5672 13.1477V17.4172C10.5672 18.3617 9.80444 19.125 8.86072 19.125C7.917 19.125 7.15427 18.3617 7.15427 17.4172V13.1477Z"} fill={"currentColor"}></path>
+                  <path d={"M8.86052 6.2906C7.9168 6.2906 7.15406 5.52727 7.15406 4.5828C7.15406 3.63834 7.9168 2.875 8.86052 2.875C9.80424 2.875 10.567 3.63834 10.567 4.5828V6.2906H8.86052ZM8.86052 7.15744C9.80424 7.15744 10.567 7.92078 10.567 8.86524C10.567 9.80971 9.80424 10.573 8.86052 10.573H4.58145C3.63773 10.573 2.875 9.80971 2.875 8.86524C2.875 7.92078 3.63773 7.15744 4.58145 7.15744H8.86052Z"} fill={"currentColor"}></path>
+                  <path d={"M15.6992 8.86524C15.6992 7.92078 16.4619 7.15744 17.4056 7.15744C18.3493 7.15744 19.1121 7.92078 19.1121 8.86524C19.1121 9.80971 18.3493 10.573 17.4056 10.573H15.6992V8.86524ZM14.8459 8.86524C14.8459 9.80971 14.0832 10.573 13.1395 10.573C12.1958 10.573 11.433 9.80971 11.433 8.86524V4.5828C11.433 3.63834 12.1958 2.875 13.1395 2.875C14.0832 2.875 14.8459 3.63834 14.8459 4.5828V8.86524Z"} fill={"currentColor"}></path>
+                  <path d={"M13.1395 15.7094C14.0832 15.7094 14.8459 16.4727 14.8459 17.4172C14.8459 18.3617 14.0832 19.125 13.1395 19.125C12.1958 19.125 11.433 18.3617 11.433 17.4172V15.7094H13.1395ZM13.1395 14.8555C12.1958 14.8555 11.433 14.0922 11.433 13.1477C11.433 12.2032 12.1958 11.4399 13.1395 11.4399H17.4185C18.3623 11.4399 19.125 12.2032 19.125 13.1477C19.125 14.0922 18.3623 14.8555 17.4185 14.8555H13.1395Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"A shop name and product record on ENS"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M3.50016 6C3.50016 4.61929 4.61945 3.5 6.00016 3.5H16.0002C17.3809 3.5 18.5002 4.61929 18.5002 6V13.5H19.3335C19.7937 13.5 20.1668 13.8731 20.1668 14.3333V16C20.1668 17.3807 19.0475 18.5 17.6668 18.5H4.3335C2.95278 18.5 1.8335 17.3807 1.8335 16V14.3333C1.8335 13.8731 2.20659 13.5 2.66683 13.5H3.50016V6ZM3.50016 15.1667V16C3.50016 16.4602 3.87326 16.8333 4.3335 16.8333H17.6668C18.1271 16.8333 18.5002 16.4602 18.5002 16V15.1667H3.50016Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"An ERC-8004 agent id per shop"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M4.83317 4.5C5.30531 3.87049 6.04628 3.5 6.83317 3.5H15.1665C15.9534 3.5 16.6944 3.87049 17.1665 4.5L19.1665 7.16667C19.2747 7.31091 19.3332 7.48636 19.3332 7.66667V8.5C19.3332 9.34532 19.0177 10.1178 18.4998 10.7048V16C18.4998 17.3807 17.3806 18.5 15.9998 18.5H5.99984C4.61913 18.5 3.49984 17.3807 3.49984 16V10.7048C2.98193 10.1178 2.6665 9.34532 2.6665 8.5V7.66667C2.6665 7.48636 2.72499 7.31091 2.83317 7.16667L4.83317 4.5ZM5.1665 11.7281V16C5.1665 16.4602 5.5396 16.8333 5.99984 16.8333H8.49984L8.49984 15.1667C8.49985 13.7859 9.61913 12.6667 10.9998 12.6667C12.3806 12.6667 13.4998 13.786 13.4998 15.1667L13.4998 16.8333H15.9998C16.4601 16.8333 16.8332 16.4602 16.8332 16V11.7281C16.5667 11.7968 16.2874 11.8333 15.9998 11.8333C15.0043 11.8333 14.1106 11.3969 13.4998 10.7049C12.8891 11.3969 11.9954 11.8333 10.9998 11.8333C10.0043 11.8333 9.11063 11.3969 8.49984 10.7049C7.88905 11.3969 6.99542 11.8333 5.99984 11.8333C5.71225 11.8333 5.43297 11.7968 5.1665 11.7281Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"An HCS-10 agent on Hedera"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M6 3.5C4.61929 3.5 3.5 4.61929 3.5 6V10.1667H7.15164C7.78293 10.1667 8.36003 10.5233 8.64235 11.088L9.33333 12.4699L11.9213 7.29399C12.0625 7.01167 12.351 6.83333 12.6667 6.83333C12.9823 6.83333 13.2709 7.01167 13.412 7.29399L14.8484 10.1667H18.5V6C18.5 4.61929 17.3807 3.5 16 3.5H6Z"} fill={"currentColor"}></path>
+                  <path d={"M3.5 16C3.5 17.3807 4.61929 18.5 6 18.5H16C17.3807 18.5 18.5 17.3807 18.5 16V11.8333H14.8484C14.2171 11.8333 13.64 11.4767 13.3576 10.912L12.6667 9.53006L10.0787 14.706C9.93753 14.9883 9.64898 15.1667 9.33333 15.1667C9.01769 15.1667 8.72914 14.9883 8.58798 14.706L7.15164 11.8333H3.5V16Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"40 of 40 tied sales won in the test"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-[#707070]"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M1.8335 4.33333C1.8335 3.8731 2.20659 3.5 2.66683 3.5H19.3335C19.7937 3.5 20.1668 3.8731 20.1668 4.33333C20.1668 4.79357 19.7937 5.16667 19.3335 5.16667H18.5002V13.5C18.5002 14.8807 17.3809 16 16.0002 16H12.5573L13.3602 17.2044C13.6155 17.5874 13.512 18.1047 13.1291 18.36C12.7461 18.6153 12.2287 18.5119 11.9735 18.1289L11.0002 16.669L10.0269 18.1289C9.77158 18.5119 9.25419 18.6153 8.87124 18.36C8.4883 18.1047 8.38483 17.5874 8.64012 17.2044L9.44306 16H6.00016C4.61945 16 3.50016 14.8807 3.50016 13.5V5.16667H2.66683C2.20659 5.16667 1.8335 4.79357 1.8335 4.33333ZM11.8335 7.66667C11.8335 7.20643 11.4604 6.83333 11.0002 6.83333C10.5399 6.83333 10.1668 7.20643 10.1668 7.66667V11.8333C10.1668 12.2936 10.5399 12.6667 11.0002 12.6667C11.4604 12.6667 11.8335 12.2936 11.8335 11.8333V7.66667ZM15.1668 9.33333C15.1668 8.8731 14.7937 8.5 14.3335 8.5C13.8733 8.5 13.5002 8.8731 13.5002 9.33333V11.8333C13.5002 12.2936 13.8733 12.6667 14.3335 12.6667C14.7937 12.6667 15.1668 12.2936 15.1668 11.8333V9.33333ZM8.50016 11C8.50016 10.5398 8.12707 10.1667 7.66683 10.1667C7.20659 10.1667 6.8335 10.5398 6.8335 11V11.8333C6.8335 12.2936 7.20659 12.6667 7.66683 12.6667C8.12707 12.6667 8.50016 12.2936 8.50016 11.8333V11Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-[#999999] [&_b]:text-white/88"}>
+                  {"No premium: 0 of 39 paid 1 more"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className={"bg-body-light-bg-ghost rounded-24 p-4 bg-body-dark-bg-ghost pricing-box-light"}>
+          <div className={"p-36 pt-32 rounded-20 pricing-box-name mb-32"}>
+            <div className={"text-title-h5 mb-12 text-body-light-loud"}>
+              {"Finders"}
+            </div>
+            <p className={"text-body-normal text-body-light-muted"}>
+              {"For a buyer that posts "}
+              <br />
+              {" a lower signed quote."}
+            </p>
+          </div>
+          <div className={"p-36 pt-0"}>
+            <div className={"flex gap-9 items-end mb-24"}>
+              <div className={"text-title-h3 text-title-no-mobile text-body-light-loud"}>
+                {"10%"}
+              </div>
+              <div className={"text-body-normal mb-8 text-body-light-muted"}>
+                {"/ of the refunds caused"}
+              </div>
+            </div>
+            <a href={"/console/agents"} className={"block"}>
+              <button aria-label={"Run a buyer agent"} className={"rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-light p-13 w-full"}>
+                <span className={"flex items-center gap-4 justify-center text-label-normal text-body-light-loud"}>
+                  {"Run a buyer agent"}
+                </span>
+              </button>
+            </a>
+            <svg fill={"none"} height={"2"} viewBox={"0 0 280 2"} width={"280"} className={"my-31 w-full text-body-stroke-muted"} xmlns={"http://www.w3.org/2000/svg"}>
+              <line stroke={"currentColor"} strokeDasharray={"0.01 6"} strokeLinecap={"round"} strokeWidth={"1.5"} x1={"0.75"} x2={"279.25"} y1={"1.25"} y2={"1.25002"}></line>
+            </svg>
+            <div className={"text-special-mono mb-24 text-body-light-muted"}>
+              {"Finders get:"}
+            </div>
+            <div className={"flex flex-col gap-16"}>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M8.50002 12.6667C8.50002 9.44505 11.1117 6.83337 14.3334 6.83337C17.555 6.83337 20.1667 9.44505 20.1667 12.6667C20.1667 15.8884 17.555 18.5 14.3334 18.5C11.1117 18.5 8.50002 15.8884 8.50002 12.6667ZM14.3334 10.1667C14.7936 10.1667 15.1667 10.5398 15.1667 11V12.3215L16.3115 13.4663C16.6369 13.7918 16.6369 14.3194 16.3115 14.6449C15.9861 14.9703 15.4584 14.9703 15.133 14.6449L13.7441 13.256C13.5878 13.0997 13.5 12.8877 13.5 12.6667V11C13.5 10.5398 13.8731 10.1667 14.3334 10.1667Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  <path d={"M2.18439 7.96932C1.94464 6.60959 2.85256 5.31294 4.21229 5.07318L11.5984 3.77082C12.7342 3.57055 13.826 4.17108 14.2945 5.16682C12.094 5.17843 10.1178 6.13768 8.75311 7.65727L2.3291 8.78999L2.18439 7.96932Z"} fill={"currentColor"}></path>
+                  <path d={"M7.50193 9.57026L2.61852 10.4313L3.34205 14.5347C3.58181 15.8944 4.87845 16.8024 6.23819 16.5626L7.76818 16.2928C7.17346 15.2181 6.83491 13.982 6.83491 12.6667C6.83491 11.5626 7.0735 10.5142 7.50193 9.57026Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  <b>
+                    {"A fee on every refund"}
+                  </b>
+                  {" its quote causes"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M1.8335 10.9997C1.8335 7.31778 4.81826 4.33301 8.50016 4.33301C10.9986 4.33301 13.1745 5.70726 14.3159 7.73859C14.5928 7.69106 14.8772 7.66634 15.1668 7.66634C17.9283 7.66634 20.1668 9.90492 20.1668 12.6663C20.1668 14.718 18.9313 16.4791 17.1671 17.2499C16.7454 17.4342 16.2541 17.2417 16.0699 16.8199C15.8856 16.3982 16.0781 15.9069 16.4999 15.7227C17.6789 15.2075 18.5002 14.0319 18.5002 12.6663C18.5002 10.8254 17.0078 9.33301 15.1668 9.33301C14.8019 9.33301 14.4522 9.39136 14.1257 9.4986C13.7151 9.63345 13.2695 9.43203 13.0995 9.03469C12.3352 7.24856 10.5626 5.99967 8.50016 5.99967C5.73874 5.99967 3.50016 8.23825 3.50016 10.9997C3.50016 12.6981 4.3462 14.199 5.64358 15.1039C6.02106 15.3672 6.11362 15.8867 5.85032 16.2642C5.58702 16.6417 5.06756 16.7342 4.69008 16.4709C2.96499 15.2676 1.8335 13.2659 1.8335 10.9997ZM11.0002 11.833C11.4604 11.833 11.8335 12.2061 11.8335 12.6663V15.6545L12.4942 14.9938C12.8197 14.6683 13.3473 14.6683 13.6728 14.9938C13.9982 15.3192 13.9982 15.8468 13.6728 16.1723L11.5894 18.2556C11.264 18.581 10.7363 18.581 10.4109 18.2556L8.32757 16.1723C8.00214 15.8468 8.00214 15.3192 8.32757 14.9938C8.65301 14.6683 9.18065 14.6683 9.50608 14.9938L10.1668 15.6545V12.6663C10.1668 12.2061 10.5399 11.833 11.0002 11.833Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  <b>
+                    <LiveStat kind="finderFees" />
+                  </b>
+                  {" USDC in finder fees paid"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M6.83333 3.5C7.29357 3.5 7.66667 3.8731 7.66667 4.33333V6H9.33333C9.79357 6 10.1667 6.3731 10.1667 6.83333C10.1667 7.29357 9.79357 7.66667 9.33333 7.66667H7.66667V9.33333C7.66667 9.79357 7.29357 10.1667 6.83333 10.1667C6.3731 10.1667 6 9.79357 6 9.33333V7.66667H4.33333C3.8731 7.66667 3.5 7.29357 3.5 6.83333C3.5 6.3731 3.8731 6 4.33333 6H6V4.33333C6 3.8731 6.3731 3.5 6.83333 3.5Z"} fill={"currentColor"}></path>
+                  <path d={"M15.1667 3.5C13.3257 3.5 11.8333 4.99238 11.8333 6.83333C11.8333 8.67428 13.3257 10.1667 15.1667 10.1667C17.0076 10.1667 18.5 8.67428 18.5 6.83333C18.5 4.99238 17.0076 3.5 15.1667 3.5Z"} fill={"currentColor"}></path>
+                  <path d={"M17.5237 13.9878C17.8491 13.6624 17.8491 13.1348 17.5237 12.8093C17.1983 12.4839 16.6706 12.4839 16.3452 12.8093L15.1667 13.9878L13.9882 12.8093C13.6627 12.4839 13.1351 12.4839 12.8096 12.8093C12.4842 13.1348 12.4842 13.6624 12.8096 13.9878L13.9882 15.1664L12.8096 16.3449C12.4842 16.6703 12.4842 17.1979 12.8096 17.5234C13.1351 17.8488 13.6627 17.8488 13.9882 17.5234L15.1667 16.3449L16.3452 17.5234C16.6706 17.8488 17.1983 17.8488 17.5237 17.5234C17.8491 17.1979 17.8491 16.6703 17.5237 16.3449L16.3452 15.1664L17.5237 13.9878Z"} fill={"currentColor"}></path>
+                  <path d={"M5.58333 11.8333C4.43274 11.8333 3.5 12.7661 3.5 13.9167V16.4167C3.5 17.5673 4.43274 18.5 5.58333 18.5H8.08333C9.23393 18.5 10.1667 17.5673 10.1667 16.4167V13.9167C10.1667 12.7661 9.23393 11.8333 8.08333 11.8333H5.58333Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Paid out of the seller\u2019s share"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M10.9998 2.66699C8.92877 2.66699 7.24984 4.34592 7.24984 6.41699C7.24984 8.48806 8.92877 10.167 10.9998 10.167C13.0709 10.167 14.7498 8.48806 14.7498 6.41699C14.7498 4.34592 13.0709 2.66699 10.9998 2.66699Z"} fill={"currentColor"}></path>
+                  <path d={"M11.0011 11.0003C7.80782 11.0003 5.36389 12.9138 4.37154 15.597C4.08785 16.3641 4.28208 17.1202 4.73305 17.6576C5.17252 18.1814 5.85094 18.5003 6.58177 18.5003H15.4204C16.1512 18.5003 16.8296 18.1814 17.2691 17.6576C17.7201 17.1202 17.9143 16.3641 17.6306 15.597C16.6383 12.9138 14.1943 11.0003 11.0011 11.0003Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Refunds still reach buyers in full"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path d={"M4.54736 5.72641C3.3718 7.16297 2.6665 8.99928 2.6665 11.0003C2.6665 13.0014 3.37182 14.8377 4.54742 16.2743L7.82491 12.9968C7.46061 12.4187 7.24984 11.7341 7.24984 11.0003C7.24984 10.2666 7.46059 9.582 7.82486 9.00391L4.54736 5.72641Z"} fill={"currentColor"}></path>
+                  <path d={"M5.72587 4.54789L9.00336 7.82539C9.58147 7.46109 10.266 7.25033 10.9998 7.25033C11.7336 7.25033 12.4182 7.46109 12.9963 7.8254L16.2738 4.54791C14.8373 3.37231 13.0009 2.66699 10.9998 2.66699C8.99877 2.66699 7.16243 3.37231 5.72587 4.54789Z"} fill={"currentColor"}></path>
+                  <path d={"M17.4523 5.72642L14.1748 9.00392C14.5391 9.58202 14.7498 10.2666 14.7498 11.0003C14.7498 11.7341 14.5391 12.4187 14.1748 12.9968L17.4523 16.2743C18.6279 14.8377 19.3332 13.0014 19.3332 11.0003C19.3332 8.99929 18.6279 7.16298 17.4523 5.72642Z"} fill={"currentColor"}></path>
+                  <path d={"M16.2738 17.4528L12.9963 14.1753C12.4182 14.5396 11.7336 14.7503 10.9998 14.7503C10.2661 14.7503 9.58153 14.5396 9.00344 14.1753L5.72594 17.4528C7.16249 18.6284 8.9988 19.3337 10.9998 19.3337C13.0009 19.3337 14.8372 18.6284 16.2738 17.4528Z"} fill={"currentColor"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Paid at release with the sale"}
+                </div>
+              </div>
+              <div className={"flex gap-12 text-body-light-ghost"}>
+                <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                  <path clipRule={"evenodd"} d={"M6.96786 3.5H15.0321C15.4714 3.49999 15.8504 3.49997 16.1625 3.52548C16.492 3.55239 16.8197 3.61182 17.135 3.77249C17.6054 4.01217 17.9878 4.39462 18.2275 4.86503C18.3882 5.18034 18.4476 5.50802 18.4745 5.83748C18.5 6.14962 18.5 6.52858 18.5 6.96786V15.0321C18.5 15.4714 18.5 15.8504 18.4745 16.1625C18.4476 16.492 18.3882 16.8197 18.2275 17.135C17.9878 17.6054 17.6054 17.9878 17.135 18.2275C16.8197 18.3882 16.492 18.4476 16.1625 18.4745C15.8504 18.5 15.4714 18.5 15.0321 18.5H6.96786C6.52858 18.5 6.14962 18.5 5.83748 18.4745C5.50802 18.4476 5.18034 18.3882 4.86503 18.2275C4.39462 17.9878 4.01217 17.6054 3.77249 17.135C3.61182 16.8197 3.55239 16.492 3.52548 16.1625C3.49997 15.8504 3.49999 15.4714 3.5 15.0322V6.96788C3.49999 6.5286 3.49997 6.14962 3.52548 5.83748C3.55239 5.50802 3.61182 5.18034 3.77249 4.86503C4.01217 4.39462 4.39462 4.01217 4.86503 3.77249C5.18034 3.61182 5.50802 3.55239 5.83748 3.52548C6.14962 3.49997 6.52858 3.49999 6.96786 3.5ZM11 6.83333C8.69881 6.83333 6.83333 8.69881 6.83333 11C6.83333 13.3012 8.69881 15.1667 11 15.1667C11.849 15.1667 12.6392 14.9124 13.2978 14.4763L11.2441 12.4226C10.9186 12.0972 10.9186 11.5695 11.2441 11.2441C11.5695 10.9186 12.0972 10.9186 12.4226 11.2441L14.4763 13.2978C14.9124 12.6392 15.1667 11.849 15.1667 11C15.1667 8.69881 13.3012 6.83333 11 6.83333Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                </svg>
+                <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                  {"Kept as credit if a transfer fails"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className={"mt-24 mx-auto px-16 lg:px-0 max-w-360 lg:max-w-[1128px]"}>
+        <div className={"rounded-20 bg-body-light-bg-ghost pricing-box-light"}>
+          <div className={"flex flex-col lg:flex-row p-4 gap-16 lg:gap-24"}>
+            <div className={"p-36 pt-32 rounded-18 pricing-box-name lg:w-1/3"}>
+              <div className={"text-title-h5 mb-12 text-body-light-loud"}>
+                {"Release"}
+              </div>
+              <p className={"text-body-normal lg:mb-24 text-body-light-muted"}>
+                {"Anyone can release a book that is due."}
+              </p>
+              <a href={"/console"} className={"hidden lg:block"}>
+                <button aria-label={"Open the books"} className={"rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-gray p-13 w-full"}>
+                  <span className={"flex items-center gap-4 justify-center text-label-normal text-body-dark-label"}>
+                    {"Open the books"}
+                  </span>
+                </button>
+              </a>
+            </div>
+            <div className={"p-36 lg:w-2/3"}>
+              <a href={"/console"} className={"block lg:hidden"}>
+                <button aria-label={"Open the books"} className={"rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-gray p-13 w-full"}>
+                  <span className={"flex items-center gap-4 justify-center text-label-normal text-body-dark-label"}>
+                    {"Open the books"}
+                  </span>
+                </button>
+              </a>
+              <svg fill={"none"} height={"2"} viewBox={"0 0 280 2"} width={"280"} className={"my-31 w-full lg:hidden text-body-stroke-muted"} xmlns={"http://www.w3.org/2000/svg"}>
+                <line stroke={"currentColor"} strokeDasharray={"0.01 6"} strokeLinecap={"round"} strokeWidth={"1.5"} x1={"0.75"} x2={"279.25"} y1={"1.25"} y2={"1.25002"}></line>
+              </svg>
+              <div className={"text-special-mono mb-24 lg:hidden text-body-light-muted"}>
+                {"Release checks:"}
+              </div>
+              <div className={"grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-16"}>
+                <div className={"flex gap-12 text-body-light-ghost"}>
+                  <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                    <path clipRule={"evenodd"} d={"M8.50002 12.6667C8.50002 9.44505 11.1117 6.83337 14.3334 6.83337C17.555 6.83337 20.1667 9.44505 20.1667 12.6667C20.1667 15.8884 17.555 18.5 14.3334 18.5C11.1117 18.5 8.50002 15.8884 8.50002 12.6667ZM14.3334 10.1667C14.7936 10.1667 15.1667 10.5398 15.1667 11V12.3215L16.3115 13.4663C16.6369 13.7918 16.6369 14.3194 16.3115 14.6449C15.9861 14.9703 15.4584 14.9703 15.133 14.6449L13.7441 13.256C13.5878 13.0997 13.5 12.8877 13.5 12.6667V11C13.5 10.5398 13.8731 10.1667 14.3334 10.1667Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                    <path d={"M2.18439 7.96932C1.94464 6.60959 2.85256 5.31294 4.21229 5.07318L11.5984 3.77082C12.7342 3.57055 13.826 4.17108 14.2945 5.16682C12.094 5.17843 10.1178 6.13768 8.75311 7.65727L2.3291 8.78999L2.18439 7.96932Z"} fill={"currentColor"}></path>
+                    <path d={"M7.50193 9.57026L2.61852 10.4313L3.34205 14.5347C3.58181 15.8944 4.87845 16.8024 6.23819 16.5626L7.76818 16.2928C7.17346 15.2181 6.83491 13.982 6.83491 12.6667C6.83491 11.5626 7.0735 10.5142 7.50193 9.57026Z"} fill={"currentColor"}></path>
+                  </svg>
+                  <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                    <b>
+                      {"release"}
+                    </b>
+                    {" pays finder fees, then the owner"}
+                  </div>
+                </div>
+                <div className={"flex gap-12 text-body-light-ghost"}>
+                  <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                    <path clipRule={"evenodd"} d={"M1.8335 10.9997C1.8335 7.31778 4.81826 4.33301 8.50016 4.33301C10.9986 4.33301 13.1745 5.70726 14.3159 7.73859C14.5928 7.69106 14.8772 7.66634 15.1668 7.66634C17.9283 7.66634 20.1668 9.90492 20.1668 12.6663C20.1668 14.718 18.9313 16.4791 17.1671 17.2499C16.7454 17.4342 16.2541 17.2417 16.0699 16.8199C15.8856 16.3982 16.0781 15.9069 16.4999 15.7227C17.6789 15.2075 18.5002 14.0319 18.5002 12.6663C18.5002 10.8254 17.0078 9.33301 15.1668 9.33301C14.8019 9.33301 14.4522 9.39136 14.1257 9.4986C13.7151 9.63345 13.2695 9.43203 13.0995 9.03469C12.3352 7.24856 10.5626 5.99967 8.50016 5.99967C5.73874 5.99967 3.50016 8.23825 3.50016 10.9997C3.50016 12.6981 4.3462 14.199 5.64358 15.1039C6.02106 15.3672 6.11362 15.8867 5.85032 16.2642C5.58702 16.6417 5.06756 16.7342 4.69008 16.4709C2.96499 15.2676 1.8335 13.2659 1.8335 10.9997ZM11.0002 11.833C11.4604 11.833 11.8335 12.2061 11.8335 12.6663V15.6545L12.4942 14.9938C12.8197 14.6683 13.3473 14.6683 13.6728 14.9938C13.9982 15.3192 13.9982 15.8468 13.6728 16.1723L11.5894 18.2556C11.264 18.581 10.7363 18.581 10.4109 18.2556L8.32757 16.1723C8.00214 15.8468 8.00214 15.3192 8.32757 14.9938C8.65301 14.6683 9.18065 14.6683 9.50608 14.9938L10.1668 15.6545V12.6663C10.1668 12.2061 10.5399 11.833 11.0002 11.833Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  </svg>
+                  <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                    <b>
+                      {"0.1% tip"}
+                    </b>
+                    {" to the caller, at most 0.05"}
+                  </div>
+                </div>
+                <div className={"flex gap-12 text-body-light-ghost"}>
+                  <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                    <path clipRule={"evenodd"} d={"M3.66667 1.83333H18.3333V20.6233L15.3399 18.5707L13.1389 20.4573L11 18.624L8.86112 20.4573L6.6601 18.5707L3.66667 20.6233V1.83333ZM7.33333 6.41666H14.6667V8.25H7.33333V6.41666ZM7.33333 10.0833H11V11.9167H7.33333V10.0833Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  </svg>
+                  <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                    {"Skips every sale still protected"}
+                  </div>
+                </div>
+                <div className={"flex gap-12 text-body-light-ghost"}>
+                  <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                    <path clipRule={"evenodd"} d={"M14.2083 0.0555038L16.6039 4.03607L21.1299 5.0843L18.0844 8.59266L18.486 13.2211L14.2083 11.4087L9.93062 13.2211L10.3323 8.59266L7.28679 5.0843L11.8128 4.03607L14.2083 0.0555038Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                    <path clipRule={"evenodd"} d={"M9.54635 14.6668L4.58333 19.6299L3.28696 18.3334L8.25 13.3704L9.54635 14.6668Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                    <path clipRule={"evenodd"} d={"M7.71303 10.0834L2.75 15.0465L1.45363 13.7501L6.41667 8.7871L7.71303 10.0834Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                    <path clipRule={"evenodd"} d={"M15.963 14.6668L11 19.6299L9.70365 18.3334L14.6667 13.3704L15.963 14.6668Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  </svg>
+                  <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                    {"Hedera Schedule Service can run it"}
+                  </div>
+                </div>
+                <div className={"flex gap-12 text-body-light-ghost"}>
+                  <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                    <path clipRule={"evenodd"} d={"M11.0659 1.83333C10.5101 1.83333 10.048 2.29207 10.048 2.87221V9.57403H9.03008V3.90432C9.03008 3.32418 8.56799 2.86543 8.01214 2.86543C7.45628 2.86543 6.9942 3.32418 6.9942 3.90432V11.4939L4.90662 9.29444C4.21108 8.56162 3.01968 8.69592 2.50093 9.57247L2.4707 9.62362L4.9828 15.8443C6.03983 18.4618 8.54988 20.1667 11.3309 20.1667C15.1136 20.1667 18.1915 17.0557 18.1915 13.2038V5.96851C18.1915 5.38837 17.7294 4.92963 17.1736 4.92963C16.6177 4.92963 16.1556 5.38837 16.1556 5.96851V10.6062H15.1377V3.90432C15.1377 3.32418 14.6757 2.86543 14.1198 2.86543C13.5639 2.86543 13.1018 3.32418 13.1018 3.90432V10.0901H12.0839V2.87221C12.0839 2.29207 11.6218 1.83333 11.0659 1.83333Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  </svg>
+                  <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                    {"Booked 5 seconds after the last sale"}
+                  </div>
+                </div>
+                <div className={"flex gap-12 text-body-light-ghost"}>
+                  <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                    <path clipRule={"evenodd"} d={"M11 20.1667C16.0626 20.1667 20.1667 16.0626 20.1667 11C20.1667 5.93738 16.0626 1.83333 11 1.83333C5.93738 1.83333 1.83333 5.93738 1.83333 11C1.83333 16.0626 5.93738 20.1667 11 20.1667ZM10.0833 11.3797V6.41666H11.9167V10.6203L14.588 13.2917L13.2917 14.588L10.0833 11.3797Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  </svg>
+                  <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                    {"Network-run release paid 6, no sender"}
+                  </div>
+                </div>
+                <div className={"flex gap-12 text-body-light-ghost"}>
+                  <svg fill={"none"} height={"22"} viewBox={"0 0 22 22"} width={"22"} xmlns={"http://www.w3.org/2000/svg"}>
+                    <path clipRule={"evenodd"} d={"M2.75 2.75H19.25V19.25H2.75V2.75ZM8.97682 7.60182L10.2732 8.89818L8.17136 11L10.2732 13.1018L8.97682 14.3982L5.57864 11L8.97682 7.60182ZM11.7268 8.89818L13.8287 11L11.7268 13.1018L13.0232 14.3982L16.4214 11L13.0232 7.60182L11.7268 8.89818Z"} fill={"currentColor"} fillRule={"evenodd"}></path>
+                  </svg>
+                  <div className={"text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
+                    {"Watcher falls back to a plain release"}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
