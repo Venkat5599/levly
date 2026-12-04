@@ -42,10 +42,12 @@ console.log(`connection topic ${connTopic}`);
 const sent = await submit(connTopic, { p: "hcs-10", op: "message", operator_id: `${inbound}@${me}`, data: JSON.stringify({ message: text, buyer: evm, product }) }, "hcs-10:op:6:3");
 console.log(`message #${sent}: ${text}`);
 let quoted = false;
+const seen = new Set<number>();
 for (let i = 0; i < 60 && !quoted; i++) {
   await sleep(5000);
   for (const m of await read(connTopic, 0)) {
-    if (m.payer_account_id === me) continue;
+    if (m.payer_account_id === me || seen.has(m.sequence_number)) continue;
+    seen.add(m.sequence_number);
     const j = JSON.parse(decode(m)) as { op?: string; data?: string };
     if (j.op !== "message" || typeof j.data !== "string") continue;
     let d: { type?: string; offer?: string; quote?: unknown } | null = null;
