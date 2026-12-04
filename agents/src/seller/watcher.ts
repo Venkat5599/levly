@@ -387,7 +387,8 @@ export class Watcher {
           const at = scheduleDecision(book.sales, now, scheduled);
           if (at !== null) await this.schedule(tenant, bookId, at);
         }
-        const due = this.hss.enabled ? fallbackDue(book.sales, now, scheduled, this.hss.fallbackDelay) : book.sales.some((s) => s.status === "Completed" && s.releaseAt < now);
+        // A schedule seen on chain (ours or anyone's) is respected even with ENABLE_HSS=0.
+        const due = fallbackDue(book.sales, now, scheduled, this.hss.fallbackDelay);
         if (!due) continue;
         try {
           const { hash, receipt } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "release", args: [bookId] });
