@@ -1,95 +1,71 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cx } from "@/components/landing/bind";
-import HeroExample from "./HeroExample";
+import type { Bind, Kids } from "@/components/landing/bind";
+import { swap } from "@/components/landing/bind";
+import HeroStageView from "./HeroStageView";
 
-// The hero tabs step through the three moves of the recorded run (see HeroExample). Each act
-// runs for ACT_MS; the progress bar tracks the whole cycle and clicking a tab jumps to that act.
-const ACT_MS = 5200;
-const TABS = [
-  { title: "A lower quote", text: ["Buyer 2's signed 7 refunds", "buyer 1 two, in one transaction."], icon: "quote" },
-  { title: "Lower again", text: ["Buyer 3's quotes at 6 and 5", "refund buyers 1 and 2 one more each."], icon: "level" },
-  { title: "Release", text: ["Everyone nets 5. The seller is", "paid only after the window."], icon: "hold" },
-] as const;
-
-function TabIcon({ name }: { name: string }) {
-  const common = { stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  return (
-    <svg fill="none" height="24" viewBox="0 0 24 24" width="24" className="mx-auto" xmlns="http://www.w3.org/2000/svg">
-      {name === "quote" && (<><path d="M6 3.5h8.5L19 8v12.5H6z" fill="currentColor" fillOpacity="0.1" {...common} /><path d="M14.5 3.5V8H19M9 12h7M9 15.5h4.5" {...common} /></>)}
-      {name === "hold" && (<><rect x="4.5" y="10" width="15" height="10" rx="2.5" fill="currentColor" fillOpacity="0.1" {...common} /><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 13.5V16" {...common} /></>)}
-      {name === "level" && (<><path d="M4 9h16M4 15h16" {...common} strokeWidth="1.6" /><path d="M7 5v4M12 5v4M17 5v4" {...common} strokeOpacity="0.5" /></>)}
-    </svg>
-  );
-}
+// The hero tabs follow the hero video: each tab is one act of the recorded three-buyer run
+// (docs/PROOF.md, "Three LLM buyers at 9, 7 and 5"). The progress bar tracks playback; clicking a
+// tab seeks the video to that act.
+const ACTS = [0, 12, 26, 40];
+const CAPTIONS: [string, React.ReactNode][] = [
+  ["Sign and buy", <>A signed quote at 9, paid <br /> into the ERC-8183 escrow.</>],
+  ["Post a lower quote", <>Quotes at 7, 6 and 5 refund <br /> earlier buyers in one transaction.</>],
+  ["Release", <>Every buyer nets 5. The seller <br /> is paid after the window.</>],
+];
+const actAt = (t: number) => (t < ACTS[1] ? 0 : t < ACTS[2] ? 1 : 2);
 
 export default function HeroStage() {
   const [act, setAct] = useState(0);
-  const start = useRef(0);
+  const video = useRef<HTMLVideoElement | null>(null);
   const bar = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    start.current = performance.now();
+    const v = video.current;
+    if (!v) return;
+    v.muted = true; // React does not render `muted`; autoplay requires it
+    v.play().catch(() => {});
     let raf = 0;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const tick = (now: number) => {
-      const t = ((now - start.current) % (ACT_MS * 3) + ACT_MS * 3) % (ACT_MS * 3);
-      const a = Math.floor(t / ACT_MS);
-      setAct((p) => (p === a ? p : a));
-      if (bar.current) bar.current.style.width = `${(t / (ACT_MS * 3)) * 100}%`;
-      if (!reduced) raf = requestAnimationFrame(tick);
+    const tick = () => {
+      const t = v.currentTime || 0;
+      const a = actAt(t);
+      setAct(a);
+      if (bar.current) {
+        const f = (t - ACTS[a]) / (ACTS[a + 1] - ACTS[a]);
+        bar.current.style.width = `${((a + Math.max(0, Math.min(1, f))) / 3) * 100}%`;
+      }
+      raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const onTime = () => setAct(actAt(v.currentTime));
+    v.addEventListener("timeupdate", onTime);
+    return () => { cancelAnimationFrame(raf); v.removeEventListener("timeupdate", onTime); };
   }, []);
 
-  const jump = (i: number) => {
-    start.current = performance.now() - i * ACT_MS;
-    setAct(i);
+  const b: Bind = (key, i, base) => {
+    const on = i === act;
+    switch (key) {
+      case "tab":
+        return {
+          className: swap(base, ["hero-tabs-item-active"], [on && "hero-tabs-item-active"]),
+          onClick: () => { const v = video.current; if (!v) return; v.currentTime = ACTS[i] + 0.05; v.play().catch(() => {}); },
+        };
+      case "tabIcon":
+        return { className: swap(base, ["opacity-64", "group-hover:opacity-90"], [!on && "opacity-64 group-hover:opacity-90"]) };
+      case "tabText":
+        return { className: swap(base, ["opacity-60", "group-hover:opacity-90"], [!on && "opacity-60 group-hover:opacity-90"]) };
+      case "bar":
+        return { ref: bar };
+      case "video":
+        return { ref: video };
+    }
+    return {};
   };
-
-  return (
-    <div className="hero-animation max-w-968 mx-auto">
-      <div data-hero-tabs="" className="hero-tabs flex items-center px-4 sm-max:gap-6 sm-max:before:inside-border before:border-white/8 relative rounded-full sm-max:p-4 mb-24 sm:mb-20">
-        {TABS.map((t, i) => {
-          const on = i === act;
-          return (
-            <div key={t.title} className="contents">
-              {i > 0 && <div className="w-1 h-48 bg-white/8 rounded-full sm-max:hidden"></div>}
-              <button aria-label={t.title} onClick={() => jump(i)} className={cx("flex-1 sm:px-42 md:px-20 self-start sm:py-16 group text-center hero-tabs-item transition duration-[50ms] active:translate-y-1", on && "hero-tabs-item-active")}>
-                <div className={cx("hero-tabs-item-icon after:transition after:overlay sm:mb-16 w-full sm:w-max mx-auto py-10 sm:py-6 px-18 relative before:inside-border before:border-white/8 rounded-full", !on && "after:opacity-0 sm-max:before:opacity-0")}>
-                  <div className={cx("transition", !on && "opacity-64 group-hover:opacity-90")}><TabIcon name={t.icon} /></div>
-                </div>
-                <div>
-                  <div className={cx("mb-4 text-label-normal text-body-dark-label sm-max:hidden lv-tab-title", on && "lv-tab-title-on")}>{t.title}</div>
-                  <div className="text-body-dark-muted text-14/22 md-max:hidden lv-tab-text">
-                    {t.text[0]}
-                    <br />
-                    {t.text[1]}
-                  </div>
-                </div>
-              </button>
-            </div>
-          );
-        })}
-      </div>
-      <div className="p-12 mb-24 sm:hidden text-center relative">
-        <div className="inset-y-23 inset-x-16 absolute border-x border-white/8 pointer-events-none"></div>
-        <div className="mb-4 text-label-normal text-body-dark-label">{TABS[act].title}</div>
-        <div className="text-body-dark-muted text-14/22 lv-tab-text">{TABS[act].text.join(" ")}</div>
-      </div>
-      <div className="hero-tabs-progress w-full h-1 relative bg-white/10 mb-32 max-w-[calc(100%-64px)] mx-auto">
-        <div ref={bar} className="overlay bg-white/90 hero-tabs-progress-bar w-0"></div>
-      </div>
-      <div className="relative h-620">
-        <div className="overlay">
-          <div className="h-574 sm:h-580 -inset-x-5 sm:-inset-x-12 -bottom-6 sm:-bottom-12 absolute rounded-b-28 sm:rounded-b-32 border-b border-x border-white/10"></div>
-        </div>
-        <div className="hero-app h-620 md-max:rounded-b-24 relative rounded-20 overflow-hidden before:inside-border before:z-[11] before:border-white/8">
-          <HeroExample act={act} />
-        </div>
-      </div>
-    </div>
-  );
+  const k: Kids = (key) => {
+    if (key === "capTitle") return CAPTIONS[act][0];
+    if (key === "capText") return CAPTIONS[act][1];
+    return undefined;
+  };
+  return <HeroStageView b={b} k={k} />;
 }
