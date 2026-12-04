@@ -5,6 +5,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
@@ -18,7 +19,11 @@ import {IHederaScheduleService} from "./hedera/IHederaScheduleService.sol";
 ///         deliverable nets down to the lowest price the seller signed for the same deliverable
 ///         within WINDOW seconds of that sale, before or after it. Refunds are pushed to buyers.
 ///         A buyer that posts a lowering quote accrues a finder's fee on each sale it levels; the
-///         fees are paid from the sale's final floor when the sale is released.
+///         fees are paid from the sale's final floor when the sale is released. A seller key may
+///         bind a payout wallet that proves control with its own EIP-712 signature; released
+///         shares go to that wallet. A refund or payout that cannot be pushed is credited and
+///         claimable. A caller other than the seller side that releases a book late earns a
+///         small capped keeper tip from the seller share.
 contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
 
@@ -74,8 +79,14 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     uint256 public constant MAX_LIVE_SALES = 32;
     uint256 public constant MAX_POINTS = 64;
     uint256 public constant MAX_FINDERS = 8;
+    bytes32 public constant PAYOUT_TYPEHASH =
+        keccak256("PayoutBinding(address seller,address payout,uint256 nonce,uint256 deadline)");
     uint256 public constant BPS = 10_000;
-    uint256 public constant SCHEDULED_RELEASE_GAS = 2_000_000;
+    /// @notice Seconds after the latest due `releaseAt` during which only the seller side and the
+    ///         scheduled release can release without paying a keeper tip.
+    uint64 public constant KEEPER_DELAY = 60;
+    /// @notice Upper bound for SCHEDULED_RELEASE_GAS (the Hedera per-transaction gas limit).
+    uint256 public constant MAX_SCHEDULED_GAS = 15_000_000;
 
     ERC8183 public immutable core;
     IERC20 public immutable token;
@@ -86,6 +97,14 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     uint64 public immutable MIN_JOB_LIFETIME;
     uint256 public immutable FINDER_FEE_BPS;
     address public immutable scheduleService;
+    /// @notice Keeper tip in basis points of the seller share of each released sale.
+    uint256 public immutable KEEPER_TIP_BPS;
+    /// @notice Largest keeper tip paid by one `release` call, in token units.
+    uint256 public immutable KEEPER_TIP_CAP;
+    /// @notice Seconds added to the latest `releaseAt` when scheduling a release.
+    uint64 public immutable SCHEDULE_MARGIN;
+    /// @notice Gas limit of a scheduled `release` call.
+    uint256 public immutable SCHEDULED_RELEASE_GAS;
 
     // ------------------------------------------------------------------ storage
 
@@ -101,6 +120,10 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     mapping(bytes32 => address) public sellerOfBook;
     /// @notice EIP-712 digests of every quote already recorded as a point.
     mapping(bytes32 => bool) public seenDigest;
+    /// @notice Wallet that receives the released share of each seller key (zero: the key itself).
+    mapping(address => address) public payoutOf;
+    /// @notice Nonce of the next payout binding signature of each seller key.
+    mapping(address => uint256) public payoutNonce;
 
     mapping(uint256 => Quote) private _quotes;
     mapping(uint256 => Sale) private _sales;
@@ -138,6 +161,9 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     event Credited(address indexed account, uint256 amount);
     event Claimed(address indexed account, uint256 amount);
     event ReleaseScheduled(bytes32 indexed bookId, uint64 at, int64 responseCode);
+    event PayoutBound(address indexed seller, address indexed payout);
+    event KeeperPaid(bytes32 indexed bookId, address indexed keeper, uint256 amount);
+    event FloorLowered(bytes32 indexed bookId, uint256 newFloor, uint64 validFrom, uint64 validUntil);
 
     // ------------------------------------------------------------------ errors
 
@@ -162,31 +188,47 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     error AmountMismatch();
     error NothingToClaim();
     error CoreFeesNotZero();
+    error PayoutAlreadyBound();
+    error PayoutNotBound();
+    error ZeroPayout();
+    error SignatureExpired();
 
     // ------------------------------------------------------------------ construction
 
-    constructor(
-        address core_,
-        address token_,
-        uint64 window_,
-        uint64 ackTimeout_,
-        uint64 maxQuoteTtl_,
-        uint64 postGrace_,
-        uint64 minJobLifetime_,
-        uint256 finderFeeBps_,
-        address scheduleService_
-    ) EIP712("Levly", "1") {
-        require(core_ != address(0) && token_ != address(0), "Levly: zero address");
-        require(finderFeeBps_ <= BPS, "Levly: fee bps");
-        core = ERC8183(core_);
-        token = IERC20(token_);
-        WINDOW = window_;
-        ACK_TIMEOUT = ackTimeout_;
-        MAX_QUOTE_TTL = maxQuoteTtl_;
-        POST_GRACE = postGrace_;
-        MIN_JOB_LIFETIME = minJobLifetime_;
-        FINDER_FEE_BPS = finderFeeBps_;
-        scheduleService = scheduleService_;
+    /// @notice Constructor parameters (one struct: thirteen flat parameters exceed the stack).
+    struct Config {
+        address core;
+        address token;
+        uint64 window;
+        uint64 ackTimeout;
+        uint64 maxQuoteTtl;
+        uint64 postGrace;
+        uint64 minJobLifetime;
+        uint256 finderFeeBps;
+        address scheduleService;
+        uint256 keeperTipBps;
+        uint256 keeperTipCap;
+        uint64 scheduleMargin;
+        uint256 scheduledReleaseGas;
+    }
+
+    constructor(Config memory c) EIP712("Levly", "1") {
+        require(c.core != address(0) && c.token != address(0), "Levly: zero address");
+        require(c.finderFeeBps <= BPS && c.keeperTipBps <= BPS, "Levly: fee bps");
+        require(c.scheduleMargin > 0 && c.scheduledReleaseGas <= MAX_SCHEDULED_GAS, "Levly: schedule");
+        core = ERC8183(c.core);
+        token = IERC20(c.token);
+        WINDOW = c.window;
+        ACK_TIMEOUT = c.ackTimeout;
+        MAX_QUOTE_TTL = c.maxQuoteTtl;
+        POST_GRACE = c.postGrace;
+        MIN_JOB_LIFETIME = c.minJobLifetime;
+        FINDER_FEE_BPS = c.finderFeeBps;
+        scheduleService = c.scheduleService;
+        KEEPER_TIP_BPS = c.keeperTipBps;
+        KEEPER_TIP_CAP = c.keeperTipCap;
+        SCHEDULE_MARGIN = c.scheduleMargin;
+        SCHEDULED_RELEASE_GAS = c.scheduledReleaseGas;
     }
 
     /// @notice Accepts HBAR (or ETH on other chains) used to pay for scheduled releases.
@@ -291,14 +333,17 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     }
 
     /// @notice Pays every Completed sale past `releaseAt`: accrued finder fees in accrual order
-    ///         up to the sale's floor, then the rest of the floor to the seller. Removes Released
-    ///         and Dropped sales from the live list.
+    ///         up to the sale's floor, then the rest of the floor to the seller's payout wallet
+    ///         (the seller key when none is bound). Removes Released and Dropped sales from the
+    ///         live list. A caller that is not the seller key, its payout wallet or Levly itself,
+    ///         calling at least KEEPER_DELAY seconds after the latest due `releaseAt`, receives
+    ///         KEEPER_TIP_BPS of each released seller share, at most KEEPER_TIP_CAP per call.
     function release(bytes32 bookId) external nonReentrant {
         _sweep(bookId, true);
     }
 
-    /// @notice Schedules `release(bookId)` through the Hedera Schedule Service one second after the
-    ///         latest `releaseAt` of the book's live sales. No effect when the service is unset or
+    /// @notice Schedules `release(bookId)` through the Hedera Schedule Service SCHEDULE_MARGIN
+    ///         seconds after the latest `releaseAt` of the book's live sales. No effect when the service is unset or
     ///         the book has no live sales.
     function scheduleRelease(bytes32 bookId) external nonReentrant returns (int64 responseCode) {
         if (scheduleService == address(0)) return 0;
@@ -311,25 +356,75 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
             }
         }
         if (latest == 0) return 0;
-        uint64 at = latest + 1;
+        uint64 at = latest + SCHEDULE_MARGIN;
         (responseCode,) = IHederaScheduleService(scheduleService)
             .scheduleCall(address(this), at, SCHEDULED_RELEASE_GAS, 0, abi.encodeCall(this.release, (bookId)));
         emit ReleaseScheduled(bookId, at, responseCode);
     }
 
-    /// @notice Pays the caller's credited amount.
+    /// @notice Pays the caller's credited amount to the caller.
     function claim() external nonReentrant {
-        uint256 amount = credit[msg.sender];
-        if (amount == 0) revert NothingToClaim();
-        credit[msg.sender] = 0;
-        token.safeTransfer(msg.sender, amount);
-        emit Claimed(msg.sender, amount);
+        _claim(msg.sender);
+    }
+
+    /// @notice Pays the caller's credited amount to `to` (for a caller the token blocks).
+    function claim(address to) external nonReentrant {
+        _claim(to);
+    }
+
+    /// @notice Binds the caller's (seller key's) payout wallet, once. `ownerSig` is the EIP-712
+    ///         signature of `payout` over PayoutBinding{seller: msg.sender, payout, nonce,
+    ///         deadline} with `nonce = payoutNonce[msg.sender]`. After binding, only a signature of
+    ///         the bound wallet can move the payout (see `changePayout`).
+    function bindPayout(address payout, uint256 deadline, bytes calldata ownerSig) external nonReentrant {
+        if (payoutOf[msg.sender] != address(0)) revert PayoutAlreadyBound();
+        _checkPayoutSig(msg.sender, payout, deadline, payout, ownerSig);
+        _setPayout(msg.sender, payout);
+    }
+
+    /// @notice Moves `seller`'s payout wallet to `newPayout`. The current payout wallet and
+    ///         `newPayout` both sign PayoutBinding{seller, payout: newPayout, nonce, deadline}.
+    ///         Anyone may submit the two signatures; the seller key alone cannot move the payout.
+    function changePayout(
+        address seller,
+        address newPayout,
+        uint256 deadline,
+        bytes calldata currentPayoutSig,
+        bytes calldata newPayoutSig
+    ) external nonReentrant {
+        address current = payoutOf[seller];
+        if (current == address(0)) revert PayoutNotBound();
+        _checkPayoutSig(seller, newPayout, deadline, current, currentPayoutSig);
+        _checkPayoutSig(seller, newPayout, deadline, newPayout, newPayoutSig);
+        _setPayout(seller, newPayout);
     }
 
     // ------------------------------------------------------------------ views
 
     function quoteDigest(Quote calldata q) public view returns (bytes32) {
         return _digest(q);
+    }
+
+    /// @notice EIP-712 digest of PayoutBinding{seller, payout, nonce, deadline}.
+    function payoutBindingDigest(address seller, address payout, uint256 nonce, uint256 deadline)
+        public
+        view
+        returns (bytes32)
+    {
+        return _hashTypedDataV4(keccak256(abi.encode(PAYOUT_TYPEHASH, seller, payout, nonce, deadline)));
+    }
+
+    /// @notice Lowest stored point price that levels a sale paid at `at` (points whose validity
+    ///         overlaps `[at - WINDOW, at + WINDOW]`). `found` is false when no point does.
+    function currentFloor(bytes32 bookId, uint64 at) external view returns (uint256 floor, bool found) {
+        Point[] storage pts = _points[bookId];
+        for (uint256 i; i < pts.length; ++i) {
+            Point memory pt = pts[i];
+            if (_overlaps(at, pt) && (!found || pt.price < floor)) {
+                floor = pt.price;
+                found = true;
+            }
+        }
     }
 
     function bookIdOf(address seller, bytes32 deliverable) public pure returns (bytes32) {
@@ -469,8 +564,12 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     }
 
     /// @dev Pays a due sale: accrued finder fees in accrual order until the floor is used up,
-    ///      then the rest of the floor to the seller.
-    function _releaseSale(bytes32 bookId, address seller, Sale storage s) internal {
+    ///      then a keeper tip of at most `tipRoom`, then the rest of the floor to `to` (the
+    ///      seller's payout wallet or the seller key). Returns the tip taken.
+    function _releaseSale(bytes32 bookId, address seller, address to, Sale storage s, uint256 tipRoom)
+        internal
+        returns (uint256 tip)
+    {
         uint256 jobId = s.jobId;
         s.status = SaleStatus.Released;
         uint256 remaining = s.floor;
@@ -486,7 +585,12 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
             _pay(finder, fee);
             emit FinderPaid(bookId, jobId, finder, fee);
         }
-        _pay(seller, remaining);
+        if (tipRoom > 0) {
+            tip = (remaining * KEEPER_TIP_BPS) / BPS;
+            if (tip > tipRoom) tip = tipRoom;
+            remaining -= tip;
+        }
+        _pay(to, remaining);
         emit Released(bookId, jobId, seller, remaining);
     }
 
@@ -496,13 +600,17 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         uint256[] storage ids = _live[bookId];
         uint256 n = ids.length;
         address seller = sellerOfBook[bookId];
+        address to = payoutOf[seller];
+        if (to == address(0)) to = seller;
+        uint256 tipCap = releaseDue ? _tipCap(ids, seller, to) : 0;
+        uint256 tipped;
         for (uint256 r; r < n; ++r) {
             uint256 jobId = ids[r];
             Sale storage s = _sales[jobId];
             if (s.status == SaleStatus.Pending && !_jobActive(jobId)) {
                 _dropSale(bookId, s);
             } else if (releaseDue && s.status == SaleStatus.Completed && block.timestamp > s.releaseAt) {
-                _releaseSale(bookId, seller, s);
+                tipped += _releaseSale(bookId, seller, to, s, tipCap - tipped);
             }
             if (s.status == SaleStatus.Pending || s.status == SaleStatus.Completed) {
                 if (kept != r) ids[kept] = jobId;
@@ -512,6 +620,25 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         for (uint256 i = n; i > kept; --i) {
             ids.pop();
         }
+        if (tipped > 0) {
+            _pay(msg.sender, tipped);
+            emit KeeperPaid(bookId, msg.sender, tipped);
+        }
+    }
+
+    /// @dev KEEPER_TIP_CAP when the caller earns a keeper tip on this release, else 0. The caller
+    ///      must not be the seller key, its payout wallet or Levly (a scheduled call), and the
+    ///      latest `releaseAt` of the due sales must be at least KEEPER_DELAY seconds old.
+    function _tipCap(uint256[] storage ids, address seller, address to) internal view returns (uint256) {
+        if (KEEPER_TIP_BPS == 0 || msg.sender == seller || msg.sender == to || msg.sender == address(this)) return 0;
+        uint256 lastDue;
+        for (uint256 i; i < ids.length; ++i) {
+            Sale storage s = _sales[ids[i]];
+            uint256 at = s.releaseAt;
+            if (s.status == SaleStatus.Completed && block.timestamp > at && at > lastDue) lastDue = at;
+        }
+        if (lastDue == 0 || block.timestamp < lastDue + KEEPER_DELAY) return 0;
+        return KEEPER_TIP_CAP;
     }
 
     function _removeLive(bytes32 bookId, uint256 jobId) internal {
@@ -555,9 +682,11 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         uint256 n = pts.length;
         uint256 kept;
         bool dominated;
+        uint256 minKept = type(uint256).max;
         for (uint256 r; r < n; ++r) {
             Point memory old = pts[r];
             if (old.validUntil < cutoff) continue;
+            if (old.price < minKept) minKept = old.price;
             if (old.price <= pt.price && old.validFrom <= pt.validFrom && old.validUntil >= pt.validUntil) {
                 // Dominated: every future sale the new point overlaps is overlapped by `old` at a
                 // price at or below it. Finish compacting and do not store the new point.
@@ -572,6 +701,7 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
         if (dominated || pt.validUntil < cutoff) return;
         if (kept >= MAX_POINTS) revert PointsFull();
         pts.push(pt);
+        if (pt.price < minKept) emit FloorLowered(bookId, pt.price, pt.validFrom, pt.validUntil);
     }
 
     /// @dev Lowers the floor of `s` to `p`. A completed sale's buyer receives the difference at
@@ -638,6 +768,32 @@ contract Levly is IERC8183Hook, IDisburser, EIP712, ReentrancyGuardTransient {
     function _checkSignature(bytes32 digest, address seller, bytes memory sig) internal pure {
         (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(digest, sig);
         if (err != ECDSA.RecoverError.NoError || signer != seller) revert BadSignature();
+    }
+
+    /// @dev Reverts unless `signer` signed PayoutBinding{seller, payout, payoutNonce[seller],
+    ///      deadline} (ECDSA for accounts without code, ERC-1271 for contracts).
+    function _checkPayoutSig(address seller, address payout, uint256 deadline, address signer, bytes calldata sig)
+        internal
+        view
+    {
+        if (payout == address(0)) revert ZeroPayout();
+        if (block.timestamp > deadline) revert SignatureExpired();
+        bytes32 digest = payoutBindingDigest(seller, payout, payoutNonce[seller], deadline);
+        if (!SignatureChecker.isValidSignatureNowCalldata(signer, digest, sig)) revert BadSignature();
+    }
+
+    function _setPayout(address seller, address payout) internal {
+        ++payoutNonce[seller];
+        payoutOf[seller] = payout;
+        emit PayoutBound(seller, payout);
+    }
+
+    function _claim(address to) internal {
+        uint256 amount = credit[msg.sender];
+        if (amount == 0) revert NothingToClaim();
+        credit[msg.sender] = 0;
+        token.safeTransfer(to, amount);
+        emit Claimed(msg.sender, amount);
     }
 
     /// @dev Pushes `amount` to `to`; on a revert or a false return the amount is credited instead.
