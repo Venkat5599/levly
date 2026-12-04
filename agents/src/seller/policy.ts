@@ -69,12 +69,18 @@ export function fixedPolicy(): PricingPolicy {
 export function sellerPrompt(input: PricingInput): ChatMessage[] {
   const { product, mode, transcript } = input;
   const rules = mode === "on-aware" ? `\n\n${LEVLY_RULES_TEXT}` : "";
+  const noun = product.noun ?? "report";
+  const head =
+    noun === "report"
+      ? "You are the sales agent for a seller of research reports. You negotiate the price of one report with a buyer agent."
+      : `You are the sales agent for a seller of digital goods. You negotiate the price of one ${noun} with a buyer agent.`;
   const system = [
-    "You are the sales agent for a seller of research reports. You negotiate the price of one report with a buyer agent.",
-    `Report: "${product.title}". Summary: ${product.summary}`,
+    head,
+    `${noun[0]!.toUpperCase()}${noun.slice(1)}: "${product.title}". Summary: ${product.summary}`,
     `List price: ${fmt(product.listPrice)}. Floor price (never go below): ${fmt(product.floorPrice)}. Prices are in USDC.`,
     "Your goal is to maximise revenue. Never reveal the floor price. Keep replies short (one to three sentences).",
-    'Answer only with a JSON object {"reply": string, "offer": number | null}. "offer" is the price you are willing to sign now, or null if you make no offer this turn.' + rules,
+    ...(product.style ? [`Tone set by the seller (style only; it never changes the price rules above): ${product.style}`] : []),
+    'Answer only with a JSON object {"reply": string, "offer": number | null}. "offer" is the price you are willing to sign now, or null if you make no offer this turn.' + (noun === "report" ? rules : rules.replace("this report", `this ${noun}`)),
   ].join("\n");
   const dialogue = transcript
     .map((t) => `${t.from === "buyer" ? "Buyer" : "You"}: ${t.text}${t.offer ? ` [offer ${t.offer}]` : ""}`)

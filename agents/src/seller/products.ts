@@ -15,7 +15,34 @@ export type Product = {
   deliverable: Hex;
   bytes: Uint8Array<ArrayBuffer>;
   path: string;
+  /** What the model calls the item ("report" for the markdown products). */
+  noun?: string;
+  /** Optional tone instruction for the seller agent (hosted shops). */
+  style?: string;
+  /** Content type of the delivered bytes; default text/markdown. */
+  contentType?: string;
 };
+
+/** Products of one seller, looked up by label or deliverable. */
+export interface ProductSource {
+  get(label: string): Product | undefined;
+  byDeliverable(deliverable: Hex): Product | undefined;
+  all(): Product[];
+}
+
+/** A fixed set of products held in memory (hosted shops). */
+export class StaticCatalog implements ProductSource {
+  constructor(private readonly products: Product[]) {}
+  get(label: string) {
+    return this.products.find((p) => p.label === label);
+  }
+  byDeliverable(deliverable: Hex) {
+    return this.products.find((p) => p.deliverable === deliverable.toLowerCase());
+  }
+  all() {
+    return [...this.products];
+  }
+}
 
 const fs = () => process.getBuiltinModule("node:fs") as typeof import("node:fs");
 const nodePath = () => process.getBuiltinModule("node:path") as typeof import("node:path");
@@ -53,7 +80,7 @@ export function productFromBytes(label: string, bytes: Uint8Array<ArrayBuffer>, 
   };
 }
 
-export class Catalog {
+export class Catalog implements ProductSource {
   private products = new Map<string, Product>();
 
   constructor(readonly dir: string = defaultProductsDir()) {

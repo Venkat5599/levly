@@ -1,10 +1,14 @@
-// Seller agent HTTP server (Seller protocol, JSON) and its watcher.
+// Seller agent HTTP server (Seller protocol, JSON), the hosted shop service and the watcher.
 //
 //   bun run seller   (env: HEDERA_RPC_URL, MIRROR_URL, SELLER_PRIVATE_KEY, SELLER_ENS_NAME,
-//                     SELLER_PORT, LEVLY_DIRECTORY or SEPOLIA_RPC_URL, SELLER_POLICY, LLM_*)
+//                     SELLER_PORT, LEVLY_DIRECTORY or SEPOLIA_RPC_URL, SELLER_POLICY, LLM_*;
+//                     hosted shops: SHOP_KEY_SECRET, SHOP_FUNDER_PRIVATE_KEY, SHOP_FUND_HBAR,
+//                     ENS_OWNER_PRIVATE_KEY, PUBLIC_SELLER_BASE_URL)
 //
 // Routes (CORS open, OPTIONS answers 204): GET /health, GET /products, GET /offer/:product, POST /negotiate, POST /quote,
-// POST /jobs, GET /deliverables/:jobId, POST /direct.
+// POST /jobs, GET /deliverables/:jobId, POST /direct for the main seller; the same routes under
+// /s/<label>/ for each hosted shop; POST /shops, GET /shops, GET /shops/:label,
+// GET /shops/by-owner/:wallet for the shop service.
 
 import {
   decodeEventLog,
@@ -20,11 +24,15 @@ import {
 } from "viem";
 
 import { coreAbi, directoryFromEnv, erc20Abi, fromWire, levlyAbi, levlyDomain, signQuote, toWire, type SignedQuote } from "levly-sdk";
+import { parseEther } from "viem";
 import { chainNow, connectSigner, eventSourceFor, levlyStart, readLevlyInfo, safeIssuedAt, sepoliaClient, type LevlyInfo, type Signer } from "../chain";
-import { sellerConfig, TOKEN_DECIMALS, type Env } from "../config";
+import { sellerConfig, shopServiceConfig, TOKEN_DECIMALS, type Env } from "../config";
+import { ensRegistrar, localRegistrar } from "../shops/registrar";
+import { ShopService } from "../shops/service";
+import { ShopStore } from "../shops/store";
 import { llmFromEnv } from "../llm";
 import { fixedPolicy, isMode, llmPolicy, type Mode, type PricingPolicy, type Turn } from "./policy";
-import { Catalog, type Product } from "./products";
+import { Catalog, type Product, type ProductSource } from "./products";
 import { Watcher } from "./watcher";
 
 export const MAX_BUYER_MESSAGES = 6;
@@ -49,10 +57,14 @@ export type Session = {
 export type SellerAppOptions = {
   signer: Signer;
   info: LevlyInfo;
-  catalog: Catalog;
+  catalog: ProductSource;
   policy: PricingPolicy;
   sellerName: string;
   log?: (line: string) => void;
+  /** Extra fields for GET /health (hosted shops add status, owner and the custody note). */
+  extraHealth?: () => Record<string, unknown>;
+  /** Called after a mode-off direct payment to this seller was accepted. */
+  onDirectSale?: (sale: { buyer: Address; amount: bigint; txHash: Hex; product: string }) => void | Promise<void>;
 };
 
 class HttpError extends Error {
@@ -65,6 +77,8 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
 const human = (v: bigint) => formatUnits(v, TOKEN_DECIMALS);
+
+const contentTypeOf = (p: Product) => p.contentType ?? "text/markdown; charset=utf-8";
 
 export const QUOTE_ABI_PARAMS = [
   {
@@ -302,7 +316,7 @@ export function createSellerApp(o: SellerAppOptions) {
     const q = (await signer.publicClient.readContract({ address: info.levly, abi: levlyAbi, functionName: "quoteOf", args: [jobId] })) as { deliverable: Hex };
     const product = catalog.byDeliverable(q.deliverable);
     if (!product) throw new HttpError(404, "unknown_product", "no product for this deliverable");
-    return new Response(new Blob([product.bytes]), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-levly-deliverable": product.deliverable } });
+    return new Response(new Blob([product.bytes]), { status: 200, headers: { "content-type": contentTypeOf(product), "x-levly-deliverable": product.deliverable } });
   }
 
   async function direct(req: Request) {
@@ -334,13 +348,20 @@ export function createSellerApp(o: SellerAppOptions) {
     if (!paid) throw new HttpError(400, "payment_invalid", "no transfer of the agreed price from the buyer to the seller");
     usedDirect.add(hash);
     log(`direct sale of ${s.product.label} at ${human(s.lastOffer)} in ${hash}`);
-    return new Response(new Blob([s.product.bytes]), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-levly-deliverable": s.product.deliverable } });
+    if (o.onDirectSale) {
+      try {
+        await o.onDirectSale({ buyer: s.buyer, amount: s.lastOffer, txHash: hash, product: s.product.label });
+      } catch (err) {
+        log(`direct sale hook failed: ${(err as Error).message.split("\n")[0]}`);
+      }
+    }
+    return new Response(new Blob([s.product.bytes]), { status: 200, headers: { "content-type": contentTypeOf(s.product), "x-levly-deliverable": s.product.deliverable } });
   }
 
   async function route(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname.replace(/\/+$/, "") || "/";
-    if (req.method === "GET" && p === "/health") return json(200, { ok: true, seller: me, name: o.sellerName, chainId: info.chainId, levly: info.levly, policy: policy.name });
+    if (req.method === "GET" && p === "/health") return json(200, { ok: true, seller: me, name: o.sellerName, chainId: info.chainId, levly: info.levly, policy: policy.name, ...(o.extraHealth?.() ?? {}) });
     if (req.method === "GET" && p === "/products") return json(200, { products: catalog.all().map(offerView) });
     const offerMatch = p.match(/^\/offer\/([A-Za-z0-9._-]+)$/);
     if (req.method === "GET" && offerMatch) {
@@ -375,8 +396,45 @@ export function createSellerApp(o: SellerAppOptions) {
   return { handler, sessions };
 }
 
+/**
+ * Routes one process's HTTP traffic: /shops* to the shop service, /s/<label>/* to that shop's
+ * seller agent (path rewritten to the plain seller routes), everything else to the main seller.
+ */
+export function createSellerHub(o: { main: (req: Request) => Promise<Response>; shops?: Pick<ShopService, "handle" | "shopHandler"> }) {
+  return async function hub(req: Request, peerIp = ""): Promise<Response> {
+    if (req.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
+    const url = new URL(req.url);
+    const p = url.pathname.replace(/\/+$/, "") || "/";
+    try {
+      if (p === "/shops" || p.startsWith("/shops/")) {
+        if (!o.shops) return withCors(json(503, { error: "shops_disabled", message: "hosted shops are not enabled on this server" }));
+        return withCors(await o.shops.handle(req, p, clientIp(req, peerIp)));
+      }
+      const m = p.match(/^\/s\/([a-z0-9-]+)(\/.*)?$/);
+      if (m) {
+        const h = o.shops?.shopHandler(m[1]!);
+        if (!h) return withCors(json(404, { error: "unknown_shop", message: "no such shop, or the shop is not published yet" }));
+        const inner = new URL(req.url);
+        inner.pathname = m[2] ?? "/";
+        return withCors(await h(new Request(inner, req)));
+      }
+      return withCors(await o.main(req));
+    } catch (err) {
+      return withCors(json(500, { error: "internal", message: (err as Error).message.split("\n")[0] }));
+    }
+  };
+}
+
+/** Client address: x-forwarded-for when the direct peer is a local reverse proxy. */
+export function clientIp(req: Request, peerIp: string): string {
+  const local = !peerIp || peerIp === "127.0.0.1" || peerIp === "::1" || peerIp === "::ffff:127.0.0.1";
+  const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return local && fwd ? fwd : peerIp || "unknown";
+}
+
 export async function startSeller(env: Env = process.env) {
   const cfg = sellerConfig(env);
+  const shopCfg = shopServiceConfig(env);
   const signer = await connectSigner(cfg.chain.rpcUrl, cfg.key);
   const sepolia = cfg.directory.sepoliaRpcUrl ? sepoliaClient(cfg.directory.sepoliaRpcUrl) : undefined;
   const directory = directoryFromEnv(cfg.directory.setting, sepolia);
@@ -389,20 +447,49 @@ export async function startSeller(env: Env = process.env) {
   const catalog = new Catalog(cfg.productsDir);
   const policy = cfg.policy === "fixed" ? fixedPolicy() : llmPolicy(await llmFromEnv(env, signer, info.token));
   const app = createSellerApp({ signer, info, catalog, policy, sellerName: cfg.ensName });
+
+  let shops: ShopService | undefined;
+  if (shopCfg) {
+    const nodePath = process.getBuiltinModule("node:path") as typeof import("node:path");
+    const store = new ShopStore(shopCfg.shopsFile ?? nodePath.join(import.meta.dir, "..", "..", ".data", "shops.json"));
+    const local = cfg.directory.setting?.startsWith("local:");
+    const registrar = local
+      ? localRegistrar(cfg.directory.setting!.slice("local:".length), shopCfg.parentLabel)
+      : ensRegistrar({ ownerKey: shopCfg.ensOwnerKey!, rpcUrl: shopCfg.sepoliaRpcUrl!, parentLabel: shopCfg.parentLabel });
+    shops = new ShopService({
+      store,
+      info,
+      policy,
+      registrar,
+      funder: await connectSigner(cfg.chain.rpcUrl, shopCfg.funderKey),
+      fundAmount: parseEther(shopCfg.fundAmount),
+      keySecret: shopCfg.keySecret,
+      publicBaseUrl: shopCfg.publicBaseUrl,
+      parentLabel: shopCfg.parentLabel,
+      connect: (key) => connectSigner(cfg.chain.rpcUrl, key),
+      makeApp: createSellerApp,
+    });
+    await shops.init();
+  }
+
   const start = await levlyStart(info.chainId, info.levly, cfg.chain.mirrorUrl);
+  const mainTenant = { signer, catalog };
   const watcher = new Watcher({
-    signer,
     info,
-    catalog,
+    tenants: () => [mainTenant, ...(shops?.tenants() ?? [])],
     source: eventSourceFor({ client: signer.publicClient, levly: info.levly, mirrorUrl: cfg.chain.mirrorUrl, start }),
     enableHss: cfg.enableHss,
     pollMs: cfg.pollMs,
     releaseMs: cfg.releaseMs,
   });
   watcher.start();
-  const server = Bun.serve({ port: cfg.port, fetch: app.handler });
-  console.log(`[seller] ${cfg.ensName} (${signer.account.address}) on :${server.port}, chain ${info.chainId}, Levly ${info.levly}, policy ${policy.name}, ${catalog.all().length} products`);
-  return { server, watcher, app };
+  shops?.start(shopCfg!.runnerMs);
+  const hub = createSellerHub({ main: app.handler, shops });
+  const server = Bun.serve({ port: cfg.port, maxRequestBodySize: 2_000_000, fetch: (req, srv) => hub(req, srv.requestIP(req)?.address ?? "") });
+  console.log(
+    `[seller] ${cfg.ensName} (${signer.account.address}) on :${server.port}, chain ${info.chainId}, Levly ${info.levly}, policy ${policy.name}, ${catalog.all().length} products, hosted shops ${shops ? `on (${shops.store.all().length})` : "off"}`,
+  );
+  return { server, watcher, app, shops };
 }
 
 if (import.meta.main) {
