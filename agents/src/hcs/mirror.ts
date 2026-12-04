@@ -72,7 +72,7 @@ export function decodeMirrorMessage(m: MirrorMessage): TopicMessage {
 export function mirrorFeed(mirrorUrl: string, f: FetchFn = fetch, limit = 100): MessageFeed {
   return {
     async after(topicId, after) {
-      const j = await getJson<{ messages?: MirrorMessage[] }>(f, `${base(mirrorUrl)}/topics/${topicId}/messages?sequencenumber=gt:${after}&limit=${limit}&order=asc`);
+      const j = await getJson<{ messages?: MirrorMessage[] }>(f, `${base(mirrorUrl)}/topics/${topicId}/messages?sequencenumber=gte:${after + 1}&limit=${limit}&order=asc`);
       return (j?.messages ?? []).map(decodeMirrorMessage).sort((a, b) => a.sequenceNumber - b.sequenceNumber);
     },
   };
