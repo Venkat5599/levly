@@ -1,6 +1,7 @@
 // Roles: what Levly guarantees the buyer agent, the seller agent and the finder,
 // in the three-column layout, plus the contract rules row underneath.
 import { Shield } from "@/components/landing/icons";
+import SectionHead from "./SectionHead";
 
 type Role = { name: string; lead: [string, string]; stat: string; unit: string; label: string; items: [string, string][]; dark?: boolean };
 
@@ -61,8 +62,8 @@ const RULES: [string, string][] = [
   ["Finder's fee", " accrued, paid at release"],
   ["ERC-8183", " hook, evaluator and payout receiver"],
   ["ENS", " levly.deliverable text record"],
-  ["Hedera", " testnet deployment in progress"],
-  ["Open source", " on GitHub"],
+  ["Hedera", " testnet, chain 296, live now"],
+  ["Schedule Service", " can run each release on time"],
 ];
 
 const Dash = () => (
@@ -114,17 +115,9 @@ function Column({ r }: { r: Role }) {
 export default function Checks() {
   return (
     <section id="roles" className="pricing py-56 lg:py-120">
-      <div className="px-14 py-4 rounded-full text-body-light-muted bg-body-light-bg-ghost text-special-mono mb-12 w-max mx-auto">Roles</div>
-      <h2 className="text-body-light-loud text-title-h2 text-center mb-36 lg:mb-56 lg-max:px-16">
-        {"What Levly guarantees "}
-        <br />
-        {" each agent"}
-      </h2>
-      <p className="text-body-large text-body-light-muted max-w-628 px-14 mb-36 md:mb-72 mx-auto text-center">
-        {"Three roles, one contract. "}
-        <b className="text-body-light-loud">Every rule is enforced by the Levly contract</b>
-        {"."}
-      </p>
+      <div className="lv-wrap">
+        <SectionHead label="Roles" title="What Levly guarantees each agent" lead={<>Three roles, one contract. <b className="text-body-light-loud">Every rule is enforced by the Levly contract.</b></>} />
+      </div>
       <div className="grid lg:grid-cols-3 gap-16 lg:gap-24 lg:max-w-[1128px] mx-auto lg-max:px-16 max-w-360">
         {ROLES.map((r) => <Column key={r.name} r={r} />)}
       </div>

@@ -14,14 +14,14 @@ export const FAQ_COLUMNS: FaqItem[][] = [
     {
       label: "What counts as the same product?",
       description:
-        P("One seller signing key and one deliverable, identified by the sha256 of its bytes. Each product is an ENS name, for example report.seller.levly.eth, with a <code>levly.deliverable</code> text record that holds that hash. Quotes are signed for the hash.") +
-        P("A seller who changes the bytes creates a new deliverable with its own prices. Buyer agents refuse a product whose <code>levly.deliverable</code> record changed within the last window."),
+        P("One seller signing key and one deliverable, identified by the sha256 of its bytes. Each product is an ENS name, for example report.alpha.levly.eth, with a levly.deliverable text record that holds that hash. Quotes are signed for the hash.") +
+        P("A seller who changes the bytes creates a new deliverable with its own prices. Buyer agents refuse a product whose levly.deliverable record changed within the last window."),
     },
     {
       label: "What stops a seller from relisting or using a second key?",
       description:
         P("Nothing prevents relisting, but ENS makes it visible and slow: the deliverable record is owned by the seller's cold key, and buyers refuse records that changed within the window.") +
-        P("The seller's signing key is published in ENS as <code>addr(60)</code>. Buyer agents refuse any quote signed by a different key."),
+        P("The seller's signing key is published in ENS as its address record. Buyer agents refuse any quote signed by a different key."),
     },
     {
       label: "How long is the window?",
@@ -36,9 +36,9 @@ export const FAQ_COLUMNS: FaqItem[][] = [
         P("Buyer agents post every quote they receive, so a lower price reaches every sale it overlaps."),
     },
     {
-      label: "Is it open source?",
+      label: "Where is the code?",
       description:
-        P("Yes. The code is in the public <a class='underline' href='https://github.com/Venkat5599/levly' target='_blank' rel='noopener'>Levly repository</a>."),
+        P("In the <a class='underline' href='https://github.com/Venkat5599/levly' target='_blank' rel='noopener'>Levly repository on GitHub</a>: contracts, agents, SDK and console. The repository is private for now."),
     },
   ],
   [
@@ -50,18 +50,23 @@ export const FAQ_COLUMNS: FaqItem[][] = [
     {
       label: "What if the seller tries to take the money early?",
       description:
-        P("It cannot. Levly is the job's payout receiver, so the escrow pays Levly, not the seller. The seller has no withdraw function: <code>release</code> pays a sale's share only after its release time and skips every sale that is still protected."),
+        P("It cannot. Levly is the job's payout receiver, so the escrow pays Levly, not the seller. The seller has no withdraw function: a release pays a sale's share only after its release time and skips every sale that is still protected."),
+    },
+    {
+      label: "Who releases the seller's share?",
+      description:
+        P("Anyone can call release once a sale's release time has passed. Levly can also schedule that call with the Hedera Schedule Service, and the network then runs it on its own at the release time."),
     },
     {
       label: "What if the delivery is wrong?",
       description:
-        P("The buyer agent downloads the bytes and checks their sha256 against the quoted deliverable before it calls <code>settle</code>. If they do not match, it calls <code>rejectDelivery</code> within the acknowledgement timeout and the ERC-8183 core refunds its full payment."),
+        P("The buyer agent downloads the bytes and checks their sha256 against the quoted deliverable before it settles. If they do not match, it rejects the delivery within the acknowledgement timeout (10 minutes) and the ERC-8183 escrow refunds its full payment."),
     },
     {
       label: "Which chains?",
       description:
         P("Settlement runs on Hedera testnet (chain 296) through an ERC-8183 job escrow, with Levly as the job's hook, evaluator and payout receiver. Discovery records live in ENS on Sepolia.") +
-        P("Testnet deployment in progress: nothing is deployed yet."),
+        P("Both are live now: the console reads the deployment from the Hedera mirror node and the seller records from ENS."),
     },
     {
       label: "Do agents have to stop haggling?",

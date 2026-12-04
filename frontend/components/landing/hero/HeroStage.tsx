@@ -14,11 +14,11 @@ const TABS = [
 ] as const;
 
 function TabIcon({ name }: { name: string }) {
-  const common = { stroke: "white", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const common = { stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
     <svg fill="none" height="24" viewBox="0 0 24 24" width="24" className="mx-auto" xmlns="http://www.w3.org/2000/svg">
-      {name === "quote" && (<><path d="M6 3.5h8.5L19 8v12.5H6z" fill="white" fillOpacity="0.12" {...common} /><path d="M14.5 3.5V8H19M9 12h7M9 15.5h4.5" {...common} /></>)}
-      {name === "hold" && (<><rect x="4.5" y="10" width="15" height="10" rx="2.5" fill="white" fillOpacity="0.12" {...common} /><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 13.5V16" {...common} /></>)}
+      {name === "quote" && (<><path d="M6 3.5h8.5L19 8v12.5H6z" fill="currentColor" fillOpacity="0.1" {...common} /><path d="M14.5 3.5V8H19M9 12h7M9 15.5h4.5" {...common} /></>)}
+      {name === "hold" && (<><rect x="4.5" y="10" width="15" height="10" rx="2.5" fill="currentColor" fillOpacity="0.1" {...common} /><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 13.5V16" {...common} /></>)}
       {name === "level" && (<><path d="M4 9h16M4 15h16" {...common} strokeWidth="1.6" /><path d="M7 5v4M12 5v4M17 5v4" {...common} strokeOpacity="0.5" /></>)}
     </svg>
   );
@@ -84,8 +84,6 @@ export default function HeroStage() {
       </div>
       <div className="relative h-620">
         <div className="overlay">
-          <img alt="" src="/assets/images/hero/app-frame-2.png" width="228" aria-hidden="true" className="h-auto absolute -left-232 sm:-left-239 bottom-568" />
-          <img alt="" src="/assets/images/hero/app-frame-1.png" width="228" aria-hidden="true" className="h-auto absolute -right-[231.5px] sm:-right-[238.5px] bottom-568" />
           <div className="h-574 sm:h-580 -inset-x-5 sm:-inset-x-12 -bottom-6 sm:-bottom-12 absolute rounded-b-28 sm:rounded-b-32 border-b border-x border-white/10"></div>
         </div>
         <div className="hero-app h-620 md-max:rounded-b-24 relative rounded-20 overflow-hidden before:inside-border before:z-[11] before:border-white/8">

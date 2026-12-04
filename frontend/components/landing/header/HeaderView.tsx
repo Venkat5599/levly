@@ -1,14 +1,14 @@
 import type { Bind, Kids } from "@/components/landing/bind";
 import HeaderPanel from "@/components/landing/header/HeaderPanel";
-import { ChevronRight, LevlyMark, LineIcon } from "@/components/landing/icons";
+import { ChevronRight, LineIcon } from "@/components/landing/icons";
 import { NAV_PANEL, REPO } from "@/components/landing/site";
 
 const ITEM = "px-20 py-8 md:px-12 delay-[var(--delay-on-mobile)] text-white/72 flex justify-between items-center md-max:font-500 md-max:font-title hover:text-white transition-all rounded-25 duration-200 header-nav-item md-max:-translate-x-32 md-max:blur-[2px] md-max:opacity-0 !delay-[0s]";
 const LINKS = [
   { label: "How it works", href: "#how-it-works" },
-  { label: "Roles", href: "#roles" },
+  { label: "Live proof", href: "#proof" },
+  { label: "Try it", href: "#try" },
   { label: "FAQ", href: "#faq" },
-  { label: "Console", href: "/console" },
 ];
 
 export default function HeaderView({ b, k }: { b: Bind; k: Kids }) {
@@ -18,10 +18,7 @@ export default function HeaderView({ b, k }: { b: Bind; k: Kids }) {
         <div className={"flex items-center justify-between"}>
           <div className={"w-128 header-logo overflow-hidden relative"}>
             <a href={"/"} className={"flex gap-14 items-center cursor-pointer relative z-10 w-max"} aria-label="Levly home">
-              <div className={"p-2"}>
-                <LevlyMark size={32} />
-              </div>
-              <span className={"text-[#fff]/70 text-14/15 font-500 -tracking-[0.14px]"}>Levly</span>
+              <span className={"lv-wordmark"}>Levly</span>
             </a>
           </div>
           <nav className={"md-max:flex md:flex-1 md-max:transition-all md-max:flex-col header-nav md-max:px-24 md-max:pt-88 md-max:pb-32 relative md-max:w-screen md-max:absolute md-max:h-screen md-max:top-0 md-max:left-0 md-max:opacity-0 md-max:pointer-events-none md-max:!full-width"} {...b("nav", 0, "md-max:flex md:flex-1 md-max:transition-all md-max:flex-col header-nav md-max:px-24 md-max:pt-88 md-max:pb-32 relative md-max:w-screen md-max:absolute md-max:h-screen md-max:top-0 md-max:left-0 md-max:opacity-0 md-max:pointer-events-none md-max:!full-width")}>

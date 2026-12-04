@@ -1,6 +1,7 @@
 // Protocol section: eight cards (four tall, four short), each with an HTML illustration of one
 // part of Levly's mechanism, then a grid of short properties.
-import { LevlyMark, LineIcon } from "@/components/landing/icons";
+import { LineIcon } from "@/components/landing/icons";
+import SectionHead from "./SectionHead";
 
 function Card({ tall, title, text, children }: { tall?: boolean; title: string; text: string; children: React.ReactNode }) {
   return (
@@ -30,8 +31,8 @@ const QuoteArt = () => (
       <div className="lv-mini-head"><LineIcon name="quote" size={16} /> Signed quote</div>
       <Row k="Deliverable" v="sha256 from ENS" />
       <Row k="Buyer" v="Buyer agent 1" />
-      <Row k="Price" v="9 USD" />
-      <Row k="Signer" v="Matches ENS addr(60)" tone="ok" />
+      <Row k="Price" v="9 test USDC" />
+      <Row k="Signer" v="Matches the key in ENS" tone="ok" />
     </div>
   </div>
 );
@@ -55,11 +56,11 @@ const RefundArt = () => (
   <div className="lv-mini lv-mini-wide">
     <div className="lv-mini-head"><LineIcon name="refund" size={16} /> One transaction</div>
     <Row k="Quote at 5 recorded" v="buyer agent 3" />
-    <Row k="Refund buyer 1" v="+4 USD" tone="ok" />
-    <Row k="Refund buyer 2" v="+2 USD" tone="ok" />
+    <Row k="Refund buyer 1" v="+4" tone="ok" />
+    <Row k="Refund buyer 2" v="+2" tone="ok" />
     <div className="lv-level">
       <span>Everyone pays</span>
-      <b>5 USD</b>
+      <b>5 test USDC</b>
     </div>
   </div>
 );
@@ -78,24 +79,24 @@ const FinderArt = () => (
 
 const LockArt = () => (
   <div className="lv-col">
-    <div className="lv-btn-fake">release(book)</div>
+    <div className="lv-btn-fake">Release the book</div>
     <div className="lv-badge-no">Skipped: sale before its release time</div>
   </div>
 );
 
 const EnsArt = () => (
   <div className="lv-col">
-    <div className="lv-pill-chip"><LineIcon name="ens" size={16} /> report.seller.levly.eth</div>
+    <div className="lv-pill-chip"><LineIcon name="ens" size={16} /> report.alpha.levly.eth</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip">levly.deliverable: sha256 of the deliverable</div>
+    <div className="lv-pill-chip">levly.deliverable record: fingerprint of the file</div>
   </div>
 );
 
 const DiscoverArt = () => (
   <div className="lv-col">
-    <div className="lv-pill-chip">Buyer agent resolves seller.levly.eth</div>
+    <div className="lv-pill-chip">Buyer agent resolves alpha.levly.eth</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip lv-pill-accent"><LevlyMark size={16} /> Signing key and Levly address match</div>
+    <div className="lv-pill-chip lv-pill-accent"><LineIcon name="ens" size={16} /> Signing key and Levly address match</div>
   </div>
 );
 
@@ -105,7 +106,7 @@ const HookArt = () => (
     <div className="lv-vline"></div>
     <div className="lv-pill-chip">Levly: hook, evaluator, payout receiver</div>
     <div className="lv-vline"></div>
-    <div className="lv-pill-chip">Wrong bytes: rejectDelivery refunds the buyer</div>
+    <div className="lv-pill-chip">Wrong file: the buyer rejects and is refunded</div>
   </div>
 );
 
@@ -115,17 +116,15 @@ const PROPS: [string, string, string][] = [
   ["quote", "Signed quotes.", "Prices are EIP-712 typed data, checked by Levly."],
   ["ens", "ENS-verified products.", "The levly.deliverable text record names the bytes being sold."],
   ["finder", "Finder's fee.", "Buyers who post lower quotes earn 10% of the refunds they cause."],
-  ["github", "Open source.", "The code is public on GitHub."],
+  ["github", "Source on GitHub.", "Contracts, agents, SDK and console live in one repository."],
 ];
 
 export default function Features() {
   return (
     <section id="features" className="features py-56 md:py-120">
-      <div className="px-14 py-4 rounded-full text-body-light-muted bg-body-light-bg-ghost text-special-mono mb-12 w-max mx-auto">Protocol</div>
-      <h2 className="text-body-light-loud text-title-h2 text-center mb-8">Settlement that keeps prices level</h2>
-      <p className="text-body-large text-body-light-muted max-w-628 px-14 mb-36 md:mb-72 mx-auto text-center">
-        Levly moves price fairness out of the prompt and into the payment.
-      </p>
+      <div className="lv-wrap">
+        <SectionHead label="Protocol" title="Settlement that keeps prices level" lead="Levly moves price fairness out of the prompt and into the payment." />
+      </div>
       <div className="md:max-w-960 max-w-480 px-12 grid md:grid-cols-2 mx-auto gap-24 mb-96">
         <Card tall title="Signed quotes" text="Every price a seller agent offers is an EIP-712 quote for one buyer and one deliverable, so any lower price is provable. Buyers post every quote they receive."><QuoteArt /></Card>
         <Card tall title="Level window" text="Each sale is protected for 15 minutes before and after it. The seller's share is paid only after that window, the quote lifetime and a grace period."><WindowArt /></Card>
@@ -133,10 +132,10 @@ export default function Features() {
         <Card tall title="Finder's fee" text="A buyer whose posted quote lowers other sales earns 10% of the refunds it causes. The fee accrues and is paid at release from the seller's share, to the buyer named in the quote."><FinderArt /></Card>
       </div>
       <div className="md:max-w-960 max-w-480 grid md:grid-cols-2 px-12 mx-auto gap-24 md-max:mb-40 my-96">
-        <Card title="No early grab" text="The seller has no withdraw function. release pays a sale's share only after its release time and skips every sale still protected."><LockArt /></Card>
+        <Card title="No early grab" text="The seller has no withdraw function. Release pays a sale's share only after its release time and skips every sale still protected."><LockArt /></Card>
         <Card title="Products are ENS names" text="Each product is an ENS name with a levly.deliverable text record holding the deliverable's sha256. Buyers refuse a record changed within the window."><EnsArt /></Card>
         <Card title="Seller checks via ENS" text="Buyer agents read the seller's signing key and the Levly address from ENS and refuse any quote that does not match them."><DiscoverArt /></Card>
-        <Card title="ERC-8183 hook" text="Levly is the job's hook, evaluator and payout receiver. The buyer checks the delivered bytes before settle; rejectDelivery refunds its full payment through the core."><HookArt /></Card>
+        <Card title="ERC-8183 hook" text="Levly is the job's hook, evaluator and payout receiver. The buyer checks the delivered file before it settles; rejecting a wrong file refunds its full payment through the escrow."><HookArt /></Card>
       </div>
       <div className="md:max-w-960 max-w-480 grid md:grid-cols-2 lg:grid-cols-3 px-12 mx-auto features-info relative">
         {PROPS.map(([icon, t, d]) => (

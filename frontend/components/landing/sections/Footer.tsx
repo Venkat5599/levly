@@ -1,27 +1,25 @@
-import { LevlyMark } from "@/components/landing/icons";
 import { REPO } from "@/components/landing/site";
 
 const SECTIONS: { title: string; links: [string, string][] }[] = [
-  { title: "Levly", links: [["How it works", "#how-it-works"], ["Protocol", "#features"], ["Roles", "#roles"], ["FAQ", "#faq"], ["Console", "/console"]] },
-  { title: "Mechanism", links: [["Signed quotes", "#features"], ["Level window", "#features"], ["Level refunds", "#features"], ["Finder's fee", "#features"]] },
-  { title: "Built on", links: [["ERC-8183 Agentic Commerce", "#features"], ["ENS", "#features"], ["Hedera testnet", "#faq"]] },
-  { title: "Project", links: [["Repository", REPO], ["README", `${REPO}#readme`], ["Open an issue", `${REPO}/issues`]] },
+  { title: "Levly", links: [["How it works", "#how-it-works"], ["Live proof", "#proof"], ["Try it", "#try"], ["FAQ", "#faq"], ["Console", "/console"]] },
+  { title: "Mechanism", links: [["Why settlement", "#why"], ["Signed quotes", "#features"], ["Level refunds", "#mechanism"], ["Roles", "#roles"]] },
+  { title: "Built on", links: [["ERC-8183 escrow", "#how-it-works"], ["ENS on Sepolia", "#ens"], ["Hedera testnet", "#hedera"]] },
+  { title: "Project", links: [["Repository on GitHub", REPO], ["Prove it", "/console/prove"], ["Buy", "/console/buy"]] },
 ];
 
 export default function Footer() {
   return (
-    <footer style={{ "--body-light-loud": "#141414", "--body-light-ghost": "#A4A4A4", "--body-light-muted": "#656565" } as React.CSSProperties} className="footer">
+    <footer style={{ "--body-light-loud": "#1d1d1f", "--body-light-ghost": "#8a8a8a", "--body-light-muted": "#5c5c5e" } as React.CSSProperties} className="footer">
       <div className="footer-container px-24 sm:px-32 lg:px-24 xl:px-0">
         <div className="footer-header">
           <a href="/" className="footer-brand">
-            <LevlyMark size={44} className="footer-brand-logo" />
             <span className="footer-brand-name">Levly</span>
           </a>
-          <a aria-label="Project status: testnet deployment in progress" data-footer-status="" href={REPO} className="footer-status-pill" target="_blank" rel="noopener">
-            <span data-footer-status-indicator="" style={{ "--status-dot": "#0E9F6E", "--status-ring": "rgba(14, 159, 110, 0.12)", "--status-glow": "rgba(14, 159, 110, 1)" } as React.CSSProperties} className="footer-status-indicator">
+          <a aria-label="Status: live on Hedera testnet" data-footer-status="" href="/console" className="footer-status-pill">
+            <span data-footer-status-indicator="" style={{ "--status-dot": "#2fbf8a", "--status-ring": "rgba(47, 191, 138, 0.18)", "--status-glow": "rgba(47, 191, 138, 1)" } as React.CSSProperties} className="footer-status-indicator">
               <span className="footer-status-dot"></span>
             </span>
-            <span data-footer-status-text="" className="footer-status-text">Testnet deployment in progress</span>
+            <span data-footer-status-text="" className="footer-status-text">Live on Hedera testnet, chain 296</span>
           </a>
         </div>
         <div aria-hidden="true" className="footer-divider footer-divider-top"></div>
@@ -43,8 +41,7 @@ export default function Footer() {
         <div className="footer-meta">
           <p className="footer-copyright">{"\u00a9 2026 Levly"}</p>
           <p className="footer-yc">
-            <LevlyMark size={20} className="footer-yc-logo" />
-            <span>Settlement for negotiating agents</span>
+            <span>Settlement for negotiating agents. Testnet only: test USDC has no value.</span>
           </p>
         </div>
       </div>

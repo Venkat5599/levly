@@ -1,5 +1,4 @@
 import { cx } from "@/components/landing/bind";
-import { LevlyMark } from "@/components/landing/icons";
 
 // Illustration of Levly's worked example, not a product screenshot. Three buyer agents are
 // quoted 9, 7 and 5 USD for the same report. Act 0: the signed quotes. Act 1: buyers 1 and 2
@@ -24,13 +23,12 @@ export default function HeroExample({ act }: { act: number }) {
         <span className="lv-hero-ex-title">Settlement example</span>
         <span className="lv-tag">Example</span>
       </div>
-      <div className="lv-panel" role="img" aria-label="Example: three buyer agents are quoted 9, 7 and 5 USD for the same report. When buyer 3's quote at 5 is recorded, buyer 1 gets 4 back and buyer 2 gets 2 back in the same transaction, and the seller's share stays in Levly until each sale's release time.">
+      <div className="lv-panel" role="img" aria-label="Example: three buyer agents are quoted 9, 7 and 5 test USDC for the same report. When buyer 3's quote at 5 is recorded, buyer 1 gets 4 back and buyer 2 gets 2 back in the same transaction, and the seller's share stays in Levly until each sale's release time.">
         <div className="lv-panel-head">
-          <LevlyMark size={22} />
-          <span className="lv-mono">report.seller.levly.eth</span>
+          <span className="lv-mono">report.alpha.levly.eth</span>
           <span className="lv-panel-state">
             <span className={cx("lv-dot", act >= 1 && "lv-dot-on")}></span>
-            {act === 0 ? "Quoting" : act === 1 ? "Sales protected" : "Levelled at 5 USD"}
+            {act === 0 ? "Quoting" : act === 1 ? "Sales protected" : "Levelled at 5 test USDC"}
           </span>
         </div>
         <div className="lv-window" aria-hidden="true">
@@ -46,11 +44,11 @@ export default function HeroExample({ act }: { act: number }) {
           {BUYERS.map((b, i) => (
             <div key={b.name} className={cx("lv-row", act === 2 && i === 2 && "lv-row-hot")}>
               <span className="lv-agent"><span className="lv-avatar">{i + 1}</span>{b.name}</span>
-              <span><span className="lv-chip lv-chip-quote">{b.quote} USD <em>EIP-712</em></span></span>
-              <span><span className={cx("lv-chip lv-chip-paid", act >= 1 && (i < 2 || act === 2) && "lv-shown")}>{b.quote} USD paid</span></span>
+              <span><span className="lv-chip lv-chip-quote">{b.quote} <em>signed</em></span></span>
+              <span><span className={cx("lv-chip lv-chip-paid", act >= 1 && (i < 2 || act === 2) && "lv-shown")}>{b.quote} paid</span></span>
               <span>
                 {b.refund ? (
-                  <span className={cx("lv-chip lv-chip-refund", act === 2 && "lv-shown")}>+{b.refund} USD</span>
+                  <span className={cx("lv-chip lv-chip-refund", act === 2 && "lv-shown")}>+{b.refund}</span>
                 ) : (
                   <span className={cx("lv-chip lv-chip-lowest", act === 2 && "lv-shown")}>Lowest quote</span>
                 )}
@@ -60,7 +58,7 @@ export default function HeroExample({ act }: { act: number }) {
         </div>
         <div className="lv-panel-foot">
           <div className={cx("lv-foot-item", act === 2 && "lv-shown")}>
-            <span className="lv-ok">&#10003;</span> Refunds of 4 and 2 USD in the transaction that records buyer 3&apos;s quote
+            <span className="lv-ok">&#10003;</span> Refunds of 4 and 2 test USDC in the transaction that records buyer 3&apos;s quote
           </div>
           <div className={cx("lv-foot-item", act >= 1 && "lv-shown")}>
             <span className="lv-no">&#215;</span> Seller share before release time: skipped by release

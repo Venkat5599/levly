@@ -14,16 +14,16 @@ const ITEMS: Item[] = [
     key: "quote", label: "Signed quotes", icon: "quote", step: "01", title: "Signed quotes",
     text: "Every price a seller agent offers is an EIP-712 quote for one buyer and one deliverable, signed by the key the seller publishes in ENS.",
     nodes: [
-      { k: "Deliverable", v: "sha256 of the bytes", n: "from report.seller.levly.eth" },
-      { k: "Price", v: "9 USD", n: "offered to buyer agent 1" },
-      { k: "Signer", v: "Matches ENS", n: "addr(60) of the seller", tone: "ok" },
+      { k: "Deliverable", v: "sha256 of the bytes", n: "from report.alpha.levly.eth" },
+      { k: "Price", v: "9 test USDC", n: "offered to buyer agent 1" },
+      { k: "Signer", v: "Matches ENS", n: "the seller key in ENS", tone: "ok" },
     ],
   },
   {
     key: "window", label: "Level window", icon: "window", step: "02", title: "Level window",
     text: "Each sale is protected for 15 minutes before and after it. The seller's share is paid only after that window, the quote lifetime and a grace period.",
     nodes: [
-      { k: "Buyer pays", v: "9 USD", n: "into the ERC-8183 escrow" },
+      { k: "Buyer pays", v: "9 test USDC", n: "into the ERC-8183 escrow" },
       { k: "Window", v: "15 min each side", n: "lower prices level the sale", tone: "accent" },
       { k: "Seller share", v: "At release", n: "after window, quote TTL, grace" },
     ],
@@ -32,9 +32,9 @@ const ITEMS: Item[] = [
     key: "refund", label: "Level refunds", icon: "refund", step: "03", title: "Level refunds",
     text: "When a lower signed price for the same deliverable is recorded within 15 minutes of a sale, that buyer is refunded the gap in the same transaction.",
     nodes: [
-      { k: "Quote recorded", v: "5 USD", n: "for buyer agent 3" },
-      { k: "Buyer 1", v: "+4 USD", n: "paid 9, refunded the gap", tone: "ok" },
-      { k: "Buyer 2", v: "+2 USD", n: "paid 7, same transaction", tone: "ok" },
+      { k: "Quote recorded", v: "5 test USDC", n: "for buyer agent 3" },
+      { k: "Buyer 1", v: "+4", n: "paid 9, refunded the gap", tone: "ok" },
+      { k: "Buyer 2", v: "+2", n: "paid 7, same transaction", tone: "ok" },
     ],
   },
   {
@@ -48,20 +48,20 @@ const ITEMS: Item[] = [
   },
   {
     key: "lock", label: "No early grab", icon: "lock", step: "05", title: "No early grab",
-    text: "Levly is the job's ERC-8183 hook, evaluator and payout receiver. The escrow pays Levly, and the seller has no withdraw function: release skips every sale still protected.",
+    text: "Levly is the job's ERC-8183 hook, evaluator and payout receiver. The escrow pays Levly, and the seller has no withdraw function: a release skips every sale still protected.",
     nodes: [
-      { k: "Anyone", v: "Calls release", n: "during the window" },
+      { k: "Anyone", v: "Releases", n: "during the window" },
       { k: "Protected sale", v: "Skipped", n: "share stays in Levly", tone: "no" },
-      { k: "After release time", v: "Seller paid", n: "minus accrued finder fees", tone: "ok" },
+      { k: "After release time", v: "Seller paid", n: "by anyone, or by the Hedera Schedule Service", tone: "ok" },
     ],
   },
   {
     key: "ens", label: "Products on ENS", icon: "ens", step: "06", title: "Product identity via ENS",
-    text: "Each product is an ENS name with a levly.deliverable text record holding the deliverable's sha256. Buyers check the bytes against it before they settle, and rejectDelivery refunds them through the core.",
+    text: "Each product is an ENS name with a levly.deliverable text record holding the deliverable's sha256. Buyers check the delivered file against it before they settle, and rejecting a wrong file refunds them through the escrow.",
     nodes: [
-      { k: "Product", v: "report.seller.levly.eth", n: "one name per product" },
-      { k: "levly.deliverable", v: "Text record", n: "sha256 of the deliverable" },
-      { k: "Buyer agent", v: "Checks bytes", n: "before settle", tone: "ok" },
+      { k: "Product", v: "report.alpha.levly.eth", n: "one name per product" },
+      { k: "Product record", v: "levly.deliverable", n: "fingerprint of the file" },
+      { k: "Buyer agent", v: "Checks the file", n: "before it settles", tone: "ok" },
     ],
   },
 ];

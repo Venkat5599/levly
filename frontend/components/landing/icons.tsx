@@ -1,13 +1,13 @@
 // Shared inline icons for the Levly landing. All vector, no raster assets.
 
-/** The Levly mark: two level bars on an emerald tile. */
+/** The Levly mark: two level bars on a near-black tile (used only where a small icon is needed). */
 export function LevlyMark({ size = 32, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="levly-mark-fill" x1="16" x2="16" y1="0" y2="32" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#10B981" />
-          <stop offset="1" stopColor="#047857" />
+          <stop stopColor="#3a3a3c" />
+          <stop offset="1" stopColor="#1d1d1f" />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9" fill="url(#levly-mark-fill)" />
@@ -32,7 +32,7 @@ export const ChevronRight = ({ size = 20, className }: { size?: number; classNam
 
 export const ButtonArrow = () => (
   <svg fill="none" height="20" viewBox="0 0 21 20" width="21" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M8.8335 13.3332L11.5776 10.5891C11.903 10.2637 11.903 9.73602 11.5776 9.41058L8.8335 6.6665" stroke="white" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
+    <path d="M8.8335 13.3332L11.5776 10.5891C11.903 10.2637 11.903 9.73602 11.5776 9.41058L8.8335 6.6665" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
   </svg>
 );
 
