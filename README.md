@@ -48,6 +48,7 @@ one signed price  =  every buyer's price, within WINDOW, enforced by the contrac
 - [The problem](#the-problem)
 - [How Levly works](#how-levly-works)
 - [Live proof](#live-proof)
+- [Why would a seller opt in?](#why-would-a-seller-opt-in)
 - [Try it yourself](#try-it-yourself)
 - [ENS integration](#ens-integration)
 - [Hedera integration](#hedera-integration)
@@ -149,6 +150,29 @@ time because the seller key ran out of HBAR during the first attempt; one purcha
 failed the same way on the buyer's side and is excluded. The merged report, with every
 transaction hash, is
 [`agents/results/experiment-merged-2026-12-04T16-00-54-146Z.json`](agents/results/experiment-merged-2026-12-04T16-00-54-146Z.json).
+
+### Why would a seller opt in?
+
+A refund obligation only costs a seller that charges different buyers different prices. To see
+whether it also wins sales, AI buyer agents were shown the same report from the live seller twice:
+once as a real signed Levly offer (protected) and once as a direct payment (not protected),
+described only by their terms. Plan committed before the run:
+[`docs/CHOICE_TEST_PLAN.md`](docs/CHOICE_TEST_PLAN.md). Two models, 20 trials per condition
+and model, listing order balanced.
+
+| Condition | Chose the protected shop |
+| --- | --- |
+| Same price, 8 and 8 | **40 of 40** |
+| Protected costs 1 more, 9 and 8 | 0 of 39 |
+| Protected costs 2 more, 10 and 8 | 0 of 38 |
+| Control: two identical unprotected shops | 95% chose whichever was listed first |
+
+At equal prices protection won every sale, even when it was listed second against a 95%
+first-listed habit (Fisher exact test against the control, p < 0.0000001). Buyers would not pay
+any premium for it. So the case for a seller is narrow and measured: opting in costs a one-price
+seller nothing and wins every tied sale; it is not a way to charge more. Three trials failed at the
+model router and are excluded as the plan specifies. Raw trials, including every model's stated
+reason: [`agents/results/choice-2026-12-04T18-27-41-016Z.json`](agents/results/choice-2026-12-04T18-27-41-016Z.json).
 
 ## Try it yourself
 
