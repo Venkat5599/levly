@@ -30,3 +30,55 @@ export const txUrl = (hash: string) => `${HASHSCAN}/transaction/${hash}`;
 export const contractUrl = (addr: string) => `${HASHSCAN}/contract/${addr}`;
 export const accountUrl = (addr: string) => `${HASHSCAN}/account/${addr}`;
 export const sepoliaTxUrl = (hash: string) => `https://sepolia.etherscan.io/tx/${hash}`;
+
+// Plain words for contract event names and their fields (the console never shows raw identifiers).
+const EVENT_NAMES: Record<string, string> = {
+  QuoteRecorded: "Quote recorded",
+  SaleOpened: "Sale opened",
+  SaleCompleted: "Sale completed",
+  SaleDropped: "Sale dropped",
+  PriceLevelled: "Price levelled",
+  Refunded: "Refund paid",
+  Credited: "Credited to claim",
+  Settled: "Settled",
+  FinderAccrued: "Finder fee accrued",
+  FinderPaid: "Finder fee paid",
+  Released: "Released to seller",
+  ReleaseScheduled: "Release scheduled",
+  Claimed: "Credit claimed",
+  BudgetSet: "Budget set",
+  JobCreated: "Job created",
+  JobFunded: "Job funded",
+  JobSubmitted: "Delivery submitted",
+  JobCompleted: "Job completed",
+  JobRejected: "Delivery rejected",
+  Transfer: "Token transfer",
+  Approval: "Token approval",
+};
+const FIELD_NAMES: Record<string, string> = {
+  jobId: "Job",
+  bookId: "Book",
+  paidAt: "Paid at",
+  releaseAt: "Release at",
+  issuedAt: "Issued at",
+  expiresAt: "Expires at",
+  validFrom: "Valid from",
+  validUntil: "Valid until",
+  feePaid: "Fee paid",
+  at: "Time",
+};
+
+/** "PriceLevelled" -> "Price levelled"; known names use the table above. */
+export function eventLabel(name: string): string {
+  return EVENT_NAMES[name] ?? words(name);
+}
+
+/** "releaseAt" -> "Release at"; known fields use the table above. */
+export function fieldLabel(key: string): string {
+  return FIELD_NAMES[key] ?? words(key);
+}
+
+function words(id: string): string {
+  const w = id.replace(/[_-]+/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").trim().toLowerCase();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
