@@ -32,7 +32,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <div className="cs-stats">
         <div className="cs-stat-col">
           <StatCard label="Agent ledgers" value={on ? String(data.agents.length) : "n/a"} chip={on ? { text: `${positive} net positive`, up: positive > 0 } : undefined} />
-          <ReportLink to="/console/agents?tab=income" label="See income by agent" json="/api/levly/agents" />
+          <ReportLink to="/console/agents?tab=income" label="See income by agent" />
         </div>
         {on && (
           <MetricList

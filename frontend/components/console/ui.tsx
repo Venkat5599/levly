@@ -67,18 +67,13 @@ export function StatCard({ label, value, unit, chip }: { label: string; value: s
   );
 }
 
-/** Link to the human report for this view, with the raw JSON as a small secondary link. */
-export function ReportLink({ to, label = "See report", json }: { to: string; label?: string; json?: string }) {
+/** Link to the human report for this view. */
+export function ReportLink({ to, label = "See report" }: { to: string; label?: string }) {
   return (
     <div className="cs-report-row">
-      <Link className="cs-report" href={to}>
+      <Link className="cs-report" href={to} prefetch="shell">
         {label} <IconArrow size={15} />
       </Link>
-      {json && (
-        <a className="cs-json-link" href={json} target="_blank" rel="noopener" aria-label="Raw JSON of this view">
-          JSON
-        </a>
-      )}
     </div>
   );
 }
@@ -225,4 +220,104 @@ export function statusTone(status: string): "ok" | "warn" | "bad" | "info" | "pl
   if (s === "dropped") return "bad";
   if (s === "released") return "info";
   return "plain";
+}
+
+/** Loading state in the console style: title and sub line, stat card, metric list and board. */
+export function PageSkeleton({ title, sub, stats = true }: { title: string; sub?: string; stats?: boolean }) {
+  return (
+    <div className="cs-loading" aria-busy="true" aria-live="polite">
+      <header className="cs-head">
+        <div className="cs-head-text">
+          <h1 className="cs-title">{title}</h1>
+          {sub ? <p className="cs-sub">{sub}</p> : <span className="cs-skel" style={{ width: 420, height: 14 }}></span>}
+        </div>
+        <span className="cs-skel cs-skel-pill"></span>
+      </header>
+      {stats && (
+        <div className="cs-stats">
+          <div className="cs-stat-col">
+            <div className="cs-stat">
+              <span className="cs-skel" style={{ width: 90 }}></span>
+              <span className="cs-skel cs-skel-num"></span>
+            </div>
+            <span className="cs-skel cs-skel-btn"></span>
+          </div>
+          <div className="cs-metrics">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="cs-metric">
+                <span className="cs-skel" style={{ width: 150 + (i % 2) * 40 }}></span>
+                <span className="cs-skel" style={{ width: 48 }}></span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <section className="cs-board">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="cs-skel-row">
+            <span className="cs-skel" style={{ width: "22%" }}></span>
+            <span className="cs-skel" style={{ width: "16%" }}></span>
+            <span className="cs-skel" style={{ width: "26%" }}></span>
+            <span className="cs-skel" style={{ width: "12%" }}></span>
+          </div>
+        ))}
+        <span className="cs-sr">Reading from Hedera testnet</span>
+      </section>
+    </div>
+  );
+}
+
+const CONTEXT_LABELS: Record<string, string> = {
+  protocol: "Protocol",
+  description: "About this seller",
+  endpoints: "Seller endpoints",
+  products: "Products",
+  offer: "Price offers",
+  deliverable: "Deliverable downloads",
+};
+
+const words = (k: string) => {
+  const w = k.replace(/[_-]+/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return CONTEXT_LABELS[k] ?? w.charAt(0).toUpperCase() + w.slice(1);
+};
+
+/** An HTTP route like "GET /offer/:product" as plain words: "/offer/{product}". */
+const route = (v: string) => v.replace(/^(GET|POST|PUT|DELETE)\s+/, "").replace(/:([a-zA-Z]+)/g, "{$1}").replace(/<([a-zA-Z]+)>/g, "{$1}");
+
+/**
+ * A seller's agent-context text record, shown as labelled rows instead of the raw JSON.
+ * Text that is not JSON is shown as a sentence.
+ */
+export function ContextView({ value }: { value: string }) {
+  let data: unknown;
+  try {
+    data = JSON.parse(value);
+  } catch {
+    return <p className="cs-ctx-text">{value}</p>;
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return <p className="cs-ctx-text">{String(data)}</p>;
+  return (
+    <dl className="cs-ctx">
+      {Object.entries(data as Record<string, unknown>).map(([k, v]) => (
+        <div key={k} className="cs-ctx-row">
+          <dt>{words(k)}</dt>
+          <dd>
+            {v && typeof v === "object" && !Array.isArray(v) ? (
+              <ul className="cs-ctx-list">
+                {Object.entries(v as Record<string, unknown>).map(([k2, v2]) => (
+                  <li key={k2}>
+                    <span className="cs-muted">{words(k2)}:</span> <span className="cs-mono">{route(String(v2))}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : Array.isArray(v) ? (
+              v.map(String).join(", ")
+            ) : (
+              String(v).replace(/<([a-zA-Z]+)>/g, "{$1}")
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

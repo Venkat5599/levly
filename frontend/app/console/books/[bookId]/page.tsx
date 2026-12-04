@@ -4,7 +4,7 @@ import { BookActionsApp } from "@/components/console/apps";
 import { loadBook } from "@/lib/levly/data";
 import { loadDeploymentView } from "@/lib/levly/market";
 import type { EventJson } from "@/lib/levly/types";
-import { amount, short, time } from "@/lib/levly/format";
+import { amount, eventLabel, fieldLabel, short, time } from "@/lib/levly/format";
 
 const TABS = ["sales", "points", "events"] as const;
 type Tab = (typeof TABS)[number];
@@ -31,12 +31,12 @@ export default async function BookPage({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <PageHead title={`Book ${short(data.bookId, 10, 6)}`} sub="Sales, price points and the event timeline of one seller key and one deliverable." meta={data} back={{ href: "/console", label: "All books" }} />
+      <PageHead title={`Book ${short(data.bookId, 10, 6)}`} sub="Sales, signed prices and the event history of one seller and one deliverable." meta={data} back={{ href: "/console", label: "All books" }} />
 
       <div className="cs-stats">
         <div className="cs-stat-col">
           <StatCard label="Sales" value={on ? String(data.sales.length) : "n/a"} chip={on ? { text: `${live} live`, up: live > 0 } : undefined} />
-          <ReportLink to="#proof" label="See proof" json={`/api/levly/books/${data.bookId}`} />
+          <ReportLink to="#proof" label="See proof" />
         </div>
         <div className="cs-metrics">
           <div className="cs-metric"><span>Book id</span><b className="cs-mono cs-break">{data.bookId}</b></div>
@@ -49,7 +49,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
 
       <section className="cs-proofpanel" id="proof" data-testid="proof-panel">
         <h2 className="cs-section-title">Proof</h2>
-        <p className="cs-note">Every refund this book has paid, from the Refunded logs, with the levelling and finder accrual logged in the same transaction.</p>
+        <p className="cs-note">Every refund this book has paid, with the lower price and the finder fee recorded in the same transaction.</p>
         <Board>
           {!on ? (
             <Disconnected meta={data} what="Refunds" />
@@ -104,7 +104,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
         active={tab}
         tabs={[
           { key: "sales", label: "Sales", href: tHref("sales") },
-          { key: "points", label: "Points", href: tHref("points") },
+          { key: "points", label: "Signed prices", href: tHref("points") },
           { key: "events", label: "Events", href: tHref("events") },
         ]}
       />
@@ -191,14 +191,14 @@ export default async function BookPage({ params, searchParams }: { params: Promi
                 <span className={`cs-event-dot cs-ev-${e.name}`} aria-hidden="true"></span>
                 <div className="cs-event-body">
                   <div className="cs-event-head">
-                    <b>{e.name}</b>
+                    <b>{eventLabel(e.name)}</b>
                     <span className="cs-muted">{time(e.timestamp)}</span>
                     <Tx hash={e.txHash} />
                   </div>
                   <div className="cs-event-fields">
                     {e.fields.map(([k, v, kind]) => (
                       <span key={k} className="cs-field">
-                        <span className="cs-k">{k}</span>
+                        <span className="cs-k">{fieldLabel(k)}</span>
                         {kind === "amount" ? <span className="cs-mono">{amount(v)}</span> : kind === "address" ? <Addr addr={v} /> : kind === "time" ? <span className="cs-mono">{time(v)}</span> : <span className="cs-mono">{v}</span>}
                       </span>
                     ))}

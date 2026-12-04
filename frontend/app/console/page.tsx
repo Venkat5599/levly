@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Addr, Board, Disconnected, Empty, href, matches, MetricList, one, type Params, PageHead, ReportLink, SearchBox, SectionHead, StatCard, Tx } from "@/components/console/ui";
 import { type FeedJson, loadBooks, loadFeed } from "@/lib/levly/data";
-import { amount, short, time } from "@/lib/levly/format";
+import { amount, eventLabel, fieldLabel, short, time } from "@/lib/levly/format";
 
 const METRICS = ["books", "live", "refunds", "fees", "released"] as const;
 type Metric = (typeof METRICS)[number];
@@ -40,12 +40,12 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHead title="Books" sub="Every seller key and deliverable Levly has seen, read from the mirror node and the getBook view." meta={data} />
+      <PageHead title="Books" sub="Every seller and deliverable Levly has seen, read live from the Hedera mirror node and the Levly contract." meta={data} />
 
       <div className="cs-stats">
         <div className="cs-stat-col">
           <StatCard label={stat.label} value={stat.value} unit={stat.unit} chip={stat.chip} />
-          <ReportLink to="/console?tab=activity" label="See all events" json="/api/levly/books" />
+          <ReportLink to="/console?tab=activity" label="See all events" />
         </div>
         {t && (
           <MetricList
@@ -134,7 +134,7 @@ const TIME_FIELDS = new Set(["paidAt", "releaseAt", "issuedAt", "expiresAt", "at
 /** Decoded Levly events, newest first, optionally restricted to some event names. */
 function EventTable({ feed, names, q, empty }: { feed: FeedJson; names: readonly string[] | null; q: string; empty: string }) {
   if (!feed.status.connected) return <Disconnected meta={feed} what="Events" />;
-  const list = feed.events.filter((e) => !names || names.includes(e.name)).filter((e) => matches(q, e.name, e.txHash, e.bookId, ...e.fields.map((f) => f[1])));
+  const list = feed.events.filter((e) => !names || names.includes(e.name)).filter((e) => matches(q, e.name, eventLabel(e.name), e.txHash, e.bookId, ...e.fields.map((f) => f[1])));
   if (list.length === 0) return <Empty>{q ? `No event matches "${q}".` : empty}</Empty>;
   return (
     <div className="cs-table-wrap">
@@ -152,12 +152,12 @@ function EventTable({ feed, names, q, empty }: { feed: FeedJson; names: readonly
           {list.map((e, i) => (
             <tr key={`${e.txHash}-${i}`}>
               <td>{time(e.timestamp)}</td>
-              <td><b>{e.name}</b></td>
+              <td><b>{eventLabel(e.name)}</b></td>
               <td className="cs-cell-wrap">
                 <span className="cs-event-fields">
                   {e.fields.map(([k, v]) => (
                     <span key={k} className="cs-field">
-                      <span className="cs-k">{k}</span>
+                      <span className="cs-k">{fieldLabel(k)}</span>
                       {AMOUNT_FIELDS.has(k) ? <b className="cs-mono">{amount(v)}</b> : ADDRESS_FIELDS.has(k) ? <Addr addr={v} /> : TIME_FIELDS.has(k) ? <span className="cs-mono">{time(v)}</span> : <span className="cs-mono">{v.length > 24 ? short(v, 8, 6) : v}</span>}
                     </span>
                   ))}

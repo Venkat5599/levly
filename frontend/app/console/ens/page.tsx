@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { Addr, Badge, Board, Disconnected, Empty, href, matches, MetricList, one, type Params, PageHead, ReportLink, SearchBox, SectionHead, StatCard } from "@/components/console/ui";
+import { Addr, Badge, Board, ContextView, Disconnected, Empty, href, matches, MetricList, one, type Params, PageHead, ReportLink, SearchBox, SectionHead, StatCard } from "@/components/console/ui";
 import { loadEns } from "@/lib/levly/data";
 import { sepoliaTxUrl, short, time } from "@/lib/levly/format";
 
@@ -23,12 +23,12 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <PageHead title="ENS" sub="Seller and product records on Sepolia for each configured seller name, with deliverable freshness over the last window." meta={data} />
+      <PageHead title="ENS" sub="Seller and product records on Sepolia for each seller name, and whether each product record stayed unchanged over the last protection window." meta={data} />
 
       <div className="cs-stats">
         <div className="cs-stat-col">
           <StatCard label="Products" value={on ? String(products.length) : "n/a"} chip={on ? { text: `${stable} stable`, up: stable > 0 } : undefined} />
-          <ReportLink to="/console/ens?tab=products" label="See products" json="/api/levly/ens" />
+          <ReportLink to="/console/ens?tab=products" label="See products" />
         </div>
         {on && (
           <MetricList
@@ -36,7 +36,7 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
               { label: "Seller names", value: String(data.sellers.length) },
               { label: "Changed within the window", value: data.window ? String(changed) : "n/a" },
               { label: "Missing seller records", value: String(missing) },
-              { label: "Freshness window", value: data.window ? `${data.window} s` : "n/a" },
+              { label: "Freshness window", value: data.window ? (data.window % 60 === 0 ? `${data.window / 60} min` : `${data.window} s`) : "n/a" },
             ]}
           />
         )}
@@ -69,18 +69,18 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
                     <p className="cs-error">{s.error}</p>
                   ) : (
                     <div className="cs-kv">
-                      <div><span className="cs-k">addr(60), signing key</span>{s.signer ? <span className="cs-mono cs-break">{s.signer}</span> : <span className="cs-bad">missing</span>}</div>
-                      <div>
-                        <span className="cs-k">addr(2147483944), Levly on chain 296</span>
+                      <div title="ENS address record, coin type 60"><span className="cs-k">Quote signing key</span>{s.signer ? <Addr addr={s.signer} /> : <span className="cs-bad">missing</span>}</div>
+                      <div title="ENS address record, coin type 2147483944 (Hedera, chain 296)">
+                        <span className="cs-k">Levly contract on Hedera</span>
                         <span className="cs-inline">
                           {s.levly ? <Addr addr={s.levly} contract /> : <span className="cs-bad">missing</span>}
-                          {s.levlyMatches === true && <Badge tone="ok">matches deployment</Badge>}
-                          {s.levlyMatches === false && <Badge tone="bad">differs from deployment</Badge>}
+                          {s.levlyMatches === true && <Badge tone="ok">matches this deployment</Badge>}
+                          {s.levlyMatches === false && <Badge tone="bad">differs from this deployment</Badge>}
                         </span>
                       </div>
-                      <div><span className="cs-k">agent-endpoint[web]</span>{s.endpoint ? <span className="cs-mono cs-break">{s.endpoint}</span> : <span className="cs-bad">missing</span>}</div>
-                      <div><span className="cs-k">agent-context</span>{s.context ? <code className="cs-code">{s.context}</code> : <span className="cs-bad">missing</span>}</div>
-                      <div><span className="cs-k">products (agent-context and GET /products)</span><span>{s.products.length}{s.productsError ? <span className="cs-bad"> {s.productsError}</span> : null}</span></div>
+                      <div title="ENS text record agent-endpoint[web]"><span className="cs-k">Agent endpoint</span>{s.endpoint ? <a className="cs-link cs-break" href={s.endpoint} target="_blank" rel="noopener">{s.endpoint.replace(/^https?:\/\//, "")}</a> : <span className="cs-bad">missing</span>}</div>
+                      <div title="ENS text record agent-context"><span className="cs-k">Agent description</span>{s.context ? <ContextView value={s.context} /> : <span className="cs-bad">missing</span>}</div>
+                      <div><span className="cs-k">Products listed</span><span>{s.products.length ? s.products.map((p) => p.name).join(", ") : "none"}{s.productsError ? <span className="cs-bad"> {s.productsError}</span> : null}</span></div>
                     </div>
                   )}
                 </article>
@@ -88,15 +88,15 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
             </div>
           )
         ) : rows.length === 0 ? (
-          <Empty>{q && products.length ? `No product matches "${q}".` : data.sellers.map((s) => s.productsError).filter(Boolean).join("; ") || "Neither agent-context nor the seller's GET /products lists a product."}</Empty>
+          <Empty>{q && products.length ? `No product matches "${q}".` : data.sellers.map((s) => s.productsError).filter(Boolean).join("; ") || "Neither the seller description in ENS nor the seller endpoint lists a product."}</Empty>
         ) : (
           <div className="cs-table-wrap">
             <table className="cs-table">
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>levly.deliverable</th>
-                  <th>Freshness{data.window ? ` (last ${data.window} s)` : ""}</th>
+                  <th>Deliverable fingerprint</th>
+                  <th>Freshness{data.window ? ` (last ${data.window % 60 === 0 ? `${data.window / 60} min` : `${data.window} s`})` : ""}</th>
                   <th>Last change</th>
                 </tr>
               </thead>
@@ -109,9 +109,9 @@ export default async function EnsPage({ searchParams }: { searchParams: Promise<
                       {p.changedWithinWindow === null ? (
                         <span className="cs-muted">{p.deliverable && p.error ? p.error : data.window ? "n/a" : "needs the deployment window"}</span>
                       ) : p.changedWithinWindow ? (
-                        <Badge tone="bad">changed, buyers refuse</Badge>
+                        <Badge tone="bad">changed recently, buyers refuse it</Badge>
                       ) : (
-                        <Badge tone="ok">stable</Badge>
+                        <Badge tone="ok">unchanged</Badge>
                       )}
                     </td>
                     <td>
