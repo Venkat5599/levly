@@ -71,11 +71,11 @@ export async function checkQuote(w: WireQuote, ctx: { seller: Seller; dep: Dep; 
   try {
     const q = fromWire(w);
     signer = await recoverQuoteSigner(q);
-    if (getAddress(signer) !== ctx.seller.signer) return { ok: false, signer, reason: "signer is not the seller's ENS addr(60)" };
-    if (getAddress(q.quote.seller) !== ctx.seller.signer) return { ok: false, signer, reason: "quote.seller is not addr(60)" };
+    if (getAddress(signer) !== ctx.seller.signer) return { ok: false, signer, reason: "not signed by the seller key in ENS" };
+    if (getAddress(q.quote.seller) !== ctx.seller.signer) return { ok: false, signer, reason: "the quote names a different seller" };
     if (getAddress(q.levly) !== ctx.seller.levly || getAddress(q.levly) !== getAddress(ctx.dep.levly)) return { ok: false, signer, reason: "quote is for another Levly contract" };
     if (q.chainId !== ctx.dep.chainId) return { ok: false, signer, reason: "quote chain id differs" };
-    if (!ctx.deliverable || q.quote.deliverable.toLowerCase() !== ctx.deliverable.toLowerCase()) return { ok: false, signer, reason: "deliverable differs from ENS levly.deliverable" };
+    if (!ctx.deliverable || q.quote.deliverable.toLowerCase() !== ctx.deliverable.toLowerCase()) return { ok: false, signer, reason: "the deliverable differs from the ENS product record" };
     if (ctx.buyer && getAddress(q.quote.buyer) !== ctx.buyer) return { ok: false, signer, reason: "quote names another buyer" };
     if (ctx.offer !== undefined && q.quote.price !== parseUnits(ctx.offer, 6)) return { ok: false, signer, reason: "price differs from the offer" };
     if (q.quote.price === 0n) return { ok: false, signer, reason: "zero price" };
@@ -249,7 +249,7 @@ function QuoteCard({
           <span className="cs-badge">verifying</span>
         ) : check.ok ? (
           <span className="cs-badge cs-badge-ok" data-testid="quote-verified">
-            <i aria-hidden="true"></i>Signer matches ENS addr(60)
+            <i aria-hidden="true"></i>Signed by the seller key in ENS
           </span>
         ) : (
           <span className="cs-badge cs-badge-bad">
@@ -258,11 +258,10 @@ function QuoteCard({
         )}
       </div>
       <div className="cs-quote-fields">
-        <span className="cs-field"><span className="cs-k">signer</span><span className="cs-mono">{shortHex(check?.signer ?? null)}</span></span>
-        <span className="cs-field"><span className="cs-k">ENS addr(60)</span><span className="cs-mono">{shortHex(seller.signer)}</span></span>
-        <span className="cs-field"><span className="cs-k">issuedAt</span><span className="cs-mono">{wire.quote.issuedAt}</span></span>
-        <span className="cs-field"><span className="cs-k">expires</span><span className="cs-mono">{now == null ? wire.quote.expiresAt : expired ? "expired" : `in ${countdown(exp - now)}`}</span></span>
-        <span className="cs-field"><span className="cs-k">nonce</span><span className="cs-mono">{shortHex(wire.quote.nonce, 6, 4)}</span></span>
+        <span className="cs-field"><span className="cs-k">Signed by</span><span className="cs-mono">{shortHex(check?.signer ?? null)}</span></span>
+        <span className="cs-field"><span className="cs-k">Seller key in ENS</span><span className="cs-mono">{shortHex(seller.signer)}</span></span>
+        <span className="cs-field"><span className="cs-k">Issued</span><span>{new Date(Number(wire.quote.issuedAt) * 1000).toISOString().slice(11, 19)} UTC</span></span>
+        <span className="cs-field"><span className="cs-k">Expires</span><span>{now == null ? new Date(exp * 1000).toISOString().slice(11, 19) + " UTC" : expired ? "expired" : `in ${countdown(exp - now)}`}</span></span>
       </div>
       {extra}
       <div className="cs-quote-actions">
@@ -277,7 +276,7 @@ function QuoteCard({
             })
           }
           testId="post-quote"
-          title="Levly.postQuote: records this price in the book; you accrue a finder fee on every sale it levels"
+          title="Records this price in the book. You earn a finder fee on every sale it lowers."
         >
           Post quote
         </Btn>
@@ -399,7 +398,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
     body: (
       <>
         <p className="cs-note">
-          createJob(provider = seller addr(60), evaluator = Levly, expiredAt = chain time + 2 h, description = {product.name}, hook = Levly). Levly is both evaluator and hook, so settlement and refunds run through the book.
+          Creates an escrow job for {product.name} with the seller as provider and Levly as evaluator and hook, open for two hours. Because Levly is both, settlement and refunds run through the book.
         </p>
         <div className="cs-step-actions">
           <Btn
@@ -435,7 +434,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
     state: budgetOk ? "done" : st.jobId ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">The seller agent calls setBudget with the signed quote and setPayoutReceiver(Levly). The console then checks budget, token and payout receiver on chain.</p>
+        <p className="cs-note">The seller agent sets the job budget to the signed price and makes Levly the payout receiver. The console then checks the budget, the token and the payout receiver on chain.</p>
         <div className="cs-step-actions">
           <Btn
             primary
@@ -456,7 +455,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
           >
             Ask seller to set budget
           </Btn>
-          {st.txs.setBudget && <span className="cs-muted">setBudget <TxLink hash={st.txs.setBudget} />, setPayoutReceiver <TxLink hash={st.txs.setPayoutReceiver!} /></span>}
+          {st.txs.setBudget && <span className="cs-muted">Budget set in <TxLink hash={st.txs.setBudget} />, payout receiver set in <TxLink hash={st.txs.setPayoutReceiver!} /></span>}
         </div>
         {job && st.jobId && (
           <div className="cs-checks">
@@ -477,7 +476,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
     state: funded ? "done" : budgetOk ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">approve(core, price) on the token, then fund(jobId, token, price). Funding opens the sale in the book; its floor starts at the price and any overlapping lower point applies at once.</p>
+        <p className="cs-note">Two wallet transactions: allow the escrow to take the price, then fund the job. Funding opens the sale in the book. Its floor starts at the price you paid, and any lower signed price already in the window applies at once.</p>
         <div className="cs-step-actions">
           <Btn
             disabled={!budgetOk || funded || price === null || (allowance !== null && price !== null && allowance >= price)}
@@ -523,7 +522,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
     n: 5,
     title: "Seller delivers",
     state: submitted ? "done" : funded ? "ready" : "wait",
-    body: <p className="cs-note">The seller agent watches funded jobs and calls submit with the deliverable hash. This step polls getJob every 5 seconds. Job status: <b data-testid="job-status">{status ?? "no job yet"}</b></p>,
+    body: <p className="cs-note">The seller agent sees the funded job and submits the deliverable hash. This step checks the job every 5 seconds. Job status: <b data-testid="job-status">{status ?? "no job yet"}</b></p>,
   });
 
   steps.push({
@@ -532,7 +531,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
     state: st.delivery ? "done" : submitted ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">Signs <code className="cs-mono">levly:deliverable:{st.jobId ?? "jobId"}</code> with the wallet (no transaction), downloads through the console proxy, and compares sha256 of the bytes with ENS levly.deliverable and the quote recorded on chain.</p>
+        <p className="cs-note">Your wallet signs a short download message (no transaction). The console downloads the deliverable and checks that its fingerprint matches both the ENS product record and the quote recorded on chain.</p>
         <div className="cs-step-actions">
           <Btn
             primary
@@ -565,7 +564,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
         </div>
         {st.delivery && (
           <div className="cs-checks">
-            <Check ok={st.delivery.sha === st.delivery.ens} label={`sha256 ${shortHex(st.delivery.sha, 10, 6)} equals ENS levly.deliverable ${shortHex(st.delivery.ens, 10, 6)}`} />
+            <Check ok={st.delivery.sha === st.delivery.ens} label={`Downloaded bytes match the ENS product record (${shortHex(st.delivery.sha, 10, 6)})`} />
             <Check ok={st.delivery.sha === st.delivery.onChain} label={`equals the deliverable in the on-chain quote ${shortHex(st.delivery.onChain, 10, 6)}`} />
             <span className="cs-muted">{st.delivery.bytes} bytes</span>
           </div>
@@ -582,7 +581,7 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
     state: closed ? "done" : st.delivery ? "ready" : "wait",
     body: (
       <>
-        <p className="cs-note">settle(jobId) pays the seller through Levly and completes the sale; any refund owed from a lower floor is paid in the same transaction. rejectDelivery(jobId) returns the full payment, allowed until submit + ACK_TIMEOUT.</p>
+        <p className="cs-note">Settle pays the seller through Levly and completes the sale. Any refund owed from a lower price is paid in the same transaction. Reject returns your full payment, and is allowed for a short time after the seller submits.</p>
         <div className="cs-step-actions">
           <Btn
             primary

@@ -130,7 +130,7 @@ export function ProveFlow({ seller, dep, product }: { seller: Seller; dep: Dep; 
           <span className="cs-step-num">2</span>
           <div>
             <h3 className="cs-h3">Get a lower signed quote from the same seller and post it</h3>
-            <p className="cs-note">A new session with the same seller agent. Haggle for a lower price; each signed quote is checked against ENS and against sale {aJob ? `#${aJob}` : "from step 1"}. Post the lower one with postQuote. You are the quote&apos;s buyer, so you are also its finder.</p>
+            <p className="cs-note">A new session with the same seller agent. Haggle for a lower price; each signed quote is checked against ENS and against sale {aJob ? `#${aJob}` : "from step 1"}. Post the lower one to the book. You are the quote&apos;s buyer, so you are also its finder.</p>
           </div>
         </div>
         <Negotiation
@@ -153,26 +153,26 @@ export function ProveFlow({ seller, dep, product }: { seller: Seller; dep: Dep; 
           <span className="cs-step-num">3</span>
           <div>
             <h3 className="cs-h3">Proof: the refund lands in the same transaction</h3>
-            <p className="cs-note">Decoded from the postQuote receipt. Every number below is a log of that transaction.</p>
+            <p className="cs-note">Read from the receipt of the quote you posted. Every number below is a log of that transaction.</p>
           </div>
         </div>
         {!proof ? (
-          <p className="cs-muted cs-pad">No postQuote transaction yet. Post the lower quote in step 2, or load an earlier one.</p>
+          <p className="cs-muted cs-pad">No lower quote has been posted yet. Post it in step 2, or load an earlier one.</p>
         ) : (
           <div className="cs-proof" data-testid="proof">
             <div className="cs-proof-head">
               <span>Transaction <TxLink hash={proof.hash} label={`${shortHex(proof.hash, 10, 8)} on HashScan`} /></span>
               <span className="cs-muted">block {proof.block.toString()}</span>
             </div>
-            {recorded && <div className="cs-proof-row"><b>QuoteRecorded</b><span>price {fmt6(recorded.args.price as bigint)} posted by finder {shortHex(String(recorded.args.buyer))}</span></div>}
+            {recorded && <div className="cs-proof-row"><b>Quote recorded</b><span>price {fmt6(recorded.args.price as bigint)} posted by finder {shortHex(String(recorded.args.buyer))}</span></div>}
             {levelled ? (
-              <div className="cs-proof-row"><b>PriceLevelled</b><span>book levelled to {fmt6(levelled.args.price as bigint)}, {String(levelled.args.salesAffected)} sale(s) affected</span></div>
+              <div className="cs-proof-row"><b>Price levelled</b><span>book levelled to {fmt6(levelled.args.price as bigint)}, {String(levelled.args.salesAffected)} sale(s) affected</span></div>
             ) : (
-              <div className="cs-proof-row cs-proof-none"><b>PriceLevelled</b><span>not emitted: the posted price did not lower any live sale</span></div>
+              <div className="cs-proof-row cs-proof-none"><b>Price levelled</b><span>no: the posted price did not lower any live sale</span></div>
             )}
             {refunds.map((e) => (
               <div key={e.logIndex} className="cs-proof-row cs-proof-refund" data-testid="proof-refund">
-                <b>Refunded</b>
+                <b>Refund paid</b>
                 <span>
                   <span className="cs-chip cs-chip-up">+{fmt6(e.args.amount as bigint)} test USDC</span> to {shortHex(String(e.args.buyer))} for sale #{String(e.args.jobId)}
                 </span>
@@ -182,13 +182,13 @@ export function ProveFlow({ seller, dep, product }: { seller: Seller; dep: Dep; 
               <div key={e.logIndex} className="cs-proof-row"><b>Transfer</b><span>{fmt6(e.args.value as bigint)} from Levly to {shortHex(String(e.args.to))}</span></div>
             ))}
             {accrued.map((e) => (
-              <div key={e.logIndex} className="cs-proof-row"><b>FinderAccrued</b><span>{fmt6(e.args.amount as bigint)} to finder {shortHex(String(e.args.finder))} on sale #{String(e.args.jobId)}, paid at release</span></div>
+              <div key={e.logIndex} className="cs-proof-row"><b>Finder fee accrued</b><span>{fmt6(e.args.amount as bigint)} to finder {shortHex(String(e.args.finder))} on sale #{String(e.args.jobId)}, paid at release</span></div>
             ))}
-            {refunds.length === 0 && levelled && <p className="cs-note">No Refunded log: the affected sale was still Pending, so its refund is paid when it settles.</p>}
+            {refunds.length === 0 && levelled && <p className="cs-note">No refund was paid yet: the affected sale was still pending, so its refund is paid when it settles.</p>}
           </div>
         )}
         <div className="cs-step-actions">
-          <input className="cs-input" value={proofInput} onChange={(e) => setProofInput(e.target.value.trim())} placeholder="0x... postQuote transaction hash" aria-label="postQuote transaction hash" />
+          <input className="cs-input" value={proofInput} onChange={(e) => setProofInput(e.target.value.trim())} placeholder="Transaction hash of an earlier posted quote" aria-label="Transaction hash of a posted quote" />
           <Btn disabled={!proofInput} onClick={() => void loadProof(proofInput)}>Load receipt</Btn>
         </div>
         {proofErr && <p className="cs-error">{proofErr}</p>}
@@ -199,7 +199,7 @@ export function ProveFlow({ seller, dep, product }: { seller: Seller; dep: Dep; 
           <span className="cs-step-num">4</span>
           <div>
             <h3 className="cs-h3">Per-sale floors, refunds and finder accruals</h3>
-            <p className="cs-note">Live sales of book {bookId ? shortHex(bookId, 10, 6) : "n/a"} read with getBook and accrualsOf, refreshed every 8 seconds.</p>
+            <p className="cs-note">Live sales of book {bookId ? shortHex(bookId, 10, 6) : "n/a"} read from the Levly contract, refreshed every 8 seconds.</p>
           </div>
         </div>
         {!book ? (
@@ -250,7 +250,7 @@ export function ProveFlow({ seller, dep, product }: { seller: Seller; dep: Dep; 
           <span className="cs-step-num">5</span>
           <div>
             <h3 className="cs-h3">Release: the finder fee is paid</h3>
-            <p className="cs-note">After releaseAt (paidAt + WINDOW + MAX_QUOTE_TTL + POST_GRACE), anyone can call release(bookId). The receipt shows FinderPaid to the finder and Released of the rest of the floor to the seller.</p>
+            <p className="cs-note">Once the protection window, the quote lifetime and a short grace period have passed, anyone can release the book. The receipt shows the finder fee paid to the finder and the rest of the floor released to the seller.</p>
           </div>
         </div>
         {bookId && <ReleaseButton levly={dep.levly} bookId={bookId} dueAt={saleA && saleA.status === 1 ? Number(saleA.releaseAt) : null} label="Release the book" />}

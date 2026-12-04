@@ -27,7 +27,7 @@ export function ReleaseButton({ levly, bookId, dueAt, label = "Release" }: { lev
           testId="release"
           onClick={() =>
             void run.run(async () => {
-              if ((await chainTime()) <= (dueAt ?? 0)) throw new Error("No completed sale is past releaseAt yet.");
+              if ((await chainTime()) <= (dueAt ?? 0)) throw new Error("No completed sale is ready for release yet.");
               const sent = await w.send({ address: levly, abi: levlyAbi, functionName: "release", args: [bookId] }, run.onHash);
               const paid = sent.events.filter((e) => e.name === "Released" || e.name === "FinderPaid");
               return { ...sent, note: paid.length ? "" : "No sale was due in this block." };
@@ -36,7 +36,7 @@ export function ReleaseButton({ levly, bookId, dueAt, label = "Release" }: { lev
         >
           {label}
         </Btn>
-        <span className="cs-muted">{dueAt == null ? "No completed sale is waiting for release." : now == null ? "" : due ? "A completed sale is past releaseAt." : `Next release in ${countdown(dueAt - now)}`}</span>
+        <span className="cs-muted">{dueAt == null ? "No completed sale is waiting for release." : now == null ? "" : due ? "A completed sale is ready for release." : `Next release in ${countdown(dueAt - now)}`}</span>
       </div>
       <TxStatus state={run.state} showEvents />
     </div>
@@ -76,7 +76,7 @@ export function PostQuoteForm({ dep, bookId }: { dep: Dep; bookId?: string }) {
 
   return (
     <div className="cs-postq">
-      <textarea className="cs-input cs-textarea" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder='{"quote":{"seller":"0x...","buyer":"0x...","deliverable":"0x...","price":"5000000","issuedAt":"...","expiresAt":"...","nonce":"..."},"signature":"0x...","chainId":296,"levly":"0x..."}' aria-label="Signed quote JSON" data-testid="postq-text" />
+      <textarea className="cs-input cs-textarea" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the signed quote exactly as the seller agent sent it" aria-label="Signed quote" data-testid="postq-text" />
       {info && (
         <p className={info.ok ? "cs-note" : "cs-error"}>
           {info.msg}
@@ -135,7 +135,7 @@ export function Purchases({ dep }: { dep: Dep }) {
     <div data-testid="purchases">
       <div className="cs-step-actions">
         <Btn onClick={() => void load()} busy={loading}>Refresh</Btn>
-        <span className="cs-muted">Sales read with saleOf; refunds from Refunded events on the mirror node.</span>
+        <span className="cs-muted">Sales read from the Levly contract; refunds from its events on the Hedera mirror node.</span>
       </div>
       {err && <p className="cs-error">{err}</p>}
       {data && data.sales.length === 0 && <p className="cs-muted cs-pad">No sale bought by this account yet.</p>}

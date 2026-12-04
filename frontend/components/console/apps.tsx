@@ -1,11 +1,12 @@
 "use client";
-// Client roots of the Buy and Prove pages: wallet context, wallet bar and product choice.
+// Client roots of the Buy, Prove and book pages: product choice and the wallet steps. The wallet
+// itself comes from the console-wide provider and its top-bar button.
 import { useState } from "react";
 import type { MarketJson } from "@/lib/levly/market";
 import { PostQuoteForm, Purchases, ReleaseButton } from "./actions";
 import { BuyFlow, type Dep, type Seller } from "./buy";
 import { ProveFlow } from "./prove";
-import { WalletBar, WalletProvider } from "./wallet";
+import { WalletHint } from "./wallet";
 
 type Props = { market: MarketJson; seller: Seller; dep: Dep };
 
@@ -19,7 +20,7 @@ function ProductPicker({ market, value, onChange }: { market: MarketJson; value:
           <span className="cs-muted">{p.name}, list price {p.listPrice} test USDC</span>
           <span className={p.deliverableMatches ? "cs-check cs-check-ok" : "cs-check cs-check-bad"}>
             <i aria-hidden="true">{p.deliverableMatches ? "\u2713" : "\u2717"}</i>
-            {p.deliverableMatches ? "seller deliverable equals ENS levly.deliverable" : p.error ?? "seller deliverable differs from ENS"}
+            {p.deliverableMatches ? "Deliverable matches the ENS product record" : p.error ?? "Deliverable differs from the ENS product record"}
           </span>
         </button>
       ))}
@@ -32,8 +33,8 @@ export function BuyApp({ market, seller, dep }: Props) {
   const [label, setLabel] = useState(products[0]?.label ?? "");
   const product = products.find((p) => p.label === label) ?? null;
   return (
-    <WalletProvider token={dep.token}>
-      <WalletBar />
+    <>
+      <WalletHint />
       <h2 className="cs-section-title cs-gap">Product</h2>
       {products.length === 0 ? <p className="cs-muted">The seller lists no products.</p> : <ProductPicker market={market} value={label} onChange={setLabel} />}
       {product && product.deliverable && product.deliverableMatches ? (
@@ -55,7 +56,7 @@ export function BuyApp({ market, seller, dep }: Props) {
         <p className="cs-note">Paste any signed quote in wire format to record it in its book. If it lowers the floor of a live sale, that buyer is refunded and the quote&apos;s buyer accrues the finder fee.</p>
         <PostQuoteForm dep={dep} />
       </div>
-    </WalletProvider>
+    </>
   );
 }
 
@@ -64,24 +65,24 @@ export function ProveApp({ market, seller, dep }: Props) {
   const [label, setLabel] = useState(products[0]?.label ?? "");
   const product = products.find((p) => p.label === label) ?? null;
   return (
-    <WalletProvider token={dep.token}>
-      <WalletBar />
+    <>
+      <WalletHint />
       {products.length > 1 && <ProductPicker market={market} value={label} onChange={setLabel} />}
       {product && product.deliverable && product.deliverableMatches ? (
         <ProveFlow key={product.label} seller={seller} dep={dep} product={product} />
       ) : (
         <p className="cs-error">No product with a verified ENS deliverable is available from this seller.</p>
       )}
-    </WalletProvider>
+    </>
   );
 }
 
 export function BookActionsApp({ dep, bookId, dueAt }: { dep: Dep; bookId: string; dueAt: number | null }) {
   return (
-    <WalletProvider token={dep.token}>
-      <WalletBar />
+    <>
+      <WalletHint />
       <BookActionsInner dep={dep} bookId={bookId} dueAt={dueAt} />
-    </WalletProvider>
+    </>
   );
 }
 
@@ -90,7 +91,7 @@ function BookActionsInner({ dep, bookId, dueAt }: { dep: Dep; bookId: string; du
     <div className="cs-bookactions">
       <div>
         <h3 className="cs-h3">Release</h3>
-        <p className="cs-note">release(bookId) pays every completed sale past releaseAt: finder fees first, then the rest of the floor to the seller. Anyone can call it.</p>
+        <p className="cs-note">Release pays every completed sale whose protection has ended: finder fees first, then the rest of the floor to the seller. Anyone can call it. A release can also be scheduled with the Hedera Schedule Service, and the network then runs it at the release time.</p>
         <ReleaseButton levly={dep.levly} bookId={bookId as `0x${string}`} dueAt={dueAt} />
       </div>
       <div>

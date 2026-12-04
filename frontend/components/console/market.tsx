@@ -32,14 +32,14 @@ export function SellerRecords({ m }: { m: MarketJson }) {
   const problems = [
     ...m.missing.map((x) => `${x} is not set`),
     ...(s?.error ? [s.error] : []),
-    ...(s && s.levlyMatches === false ? ["the seller's addr(2147483944) is not the Levly contract of this deployment"] : []),
+    ...(s && s.levlyMatches === false ? ["the seller's ENS record names a different Levly contract than this deployment"] : []),
   ];
   return (
     <div className="cs-metrics" data-testid="seller-records">
       <div className="cs-metric"><span>Seller</span><b className="cs-mono">{s?.name ?? "n/a"}</b></div>
-      <div className="cs-metric"><span>Quote signer, ENS addr(60)</span>{s?.signer ? <Addr addr={s.signer} /> : <b className="cs-muted">n/a</b>}</div>
-      <div className="cs-metric"><span>Levly, ENS addr(2147483944)</span>{s?.levly ? <Addr addr={s.levly} contract /> : <b className="cs-muted">n/a</b>}</div>
-      <div className="cs-metric"><span>Agent endpoint, ENS agent-endpoint[web]</span><b className="cs-mono cs-break">{s?.endpoint ?? "n/a"}</b></div>
+      <div className="cs-metric"><span title="ENS address record, coin type 60">Quote signing key</span>{s?.signer ? <Addr addr={s.signer} /> : <b className="cs-muted">n/a</b>}</div>
+      <div className="cs-metric"><span title="ENS address record, coin type 2147483944">Levly contract</span>{s?.levly ? <Addr addr={s.levly} contract /> : <b className="cs-muted">n/a</b>}</div>
+      <div className="cs-metric"><span title="ENS text record agent-endpoint[web]">Agent endpoint</span><b className="cs-break">{s?.endpoint ? s.endpoint.replace(/^https?:\/\//, "") : "n/a"}</b></div>
       {problems.map((p) => (
         <div key={p} className="cs-metric"><span className="cs-bad">Problem</span><b className="cs-bad">{p}</b></div>
       ))}
