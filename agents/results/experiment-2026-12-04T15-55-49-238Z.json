@@ -1,0 +1,932 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "sellerPolicy": "llm:free/deepseek-v4-flash-0731",
+  "temperature": 0,
+  "window": 900,
+  "trials": 3,
+  "chainId": 296,
+  "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc",
+  "note": "Results come from a small sample of model runs (three personas per trial). Finder fees are those accrued on each sale, paid at release from the seller's share.",
+  "runs": [
+    {
+      "mode": "on-unaware",
+      "trial": 2,
+      "product": "report-on-unaware-2",
+      "sellerRevenue": "14.4",
+      "purchases": [
+        {
+          "persona": "Deadline buyer",
+          "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+          "budget": "9000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+              "deliverable": "0x55a808a073f888b0d0e64272f50cfb93be44d5c5fed4fa90e51f4ce5cddfe262",
+              "price": "9000000",
+              "issuedAt": "1796398465",
+              "expiresAt": "1796398765",
+              "nonce": "36623086126024028987252247966291447979"
+            },
+            "signature": "0xcefc26cd21fb1bc752982b5df4ad41bdac796cdc808387449cde11f33790ffb55dd2dc7591e054b4573cdc0315cf26f56cf9d73edcfa9c1851a6cee888d24e661c",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "9",
+          "refunds": "4",
+          "finderFees": "0",
+          "netPrice": "5",
+          "jobId": "26",
+          "delivery": "settled",
+          "txs": [
+            "0x3ff5cc858f2853bd7cc417a8b58ba1e5345613657de3110cd7b27cb3ecf132dc",
+            "0x7be37f073b3721a9641849ca2bad6bc012263ce07df914636c39ee7014d202d6",
+            "0xd1c7428a781a7784712fa85533f609fc2eed56af31219652a95abfbba545995b",
+            "0x15d06b9292584831e707e2ae48f87d57374fbfe540fe6540a421b7ff469db484",
+            "0x9bc1f76bc321ccd9fbad0e278460fa6f0d57888cdf0cd87503c05e023e2cb92d",
+            "0x8bd0507de427efbefe171f8952ce0f917a57c720032d8d0fc5133a406876483d",
+            "0x5219109901de1f7ca839dc4c6f6ec066394c63803853aefa2f0b32489722d8fb"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 9",
+              "hash": "0x3ff5cc858f2853bd7cc417a8b58ba1e5345613657de3110cd7b27cb3ecf132dc"
+            },
+            {
+              "name": "createJob",
+              "hash": "0x7be37f073b3721a9641849ca2bad6bc012263ce07df914636c39ee7014d202d6"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0xd1c7428a781a7784712fa85533f609fc2eed56af31219652a95abfbba545995b"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0x15d06b9292584831e707e2ae48f87d57374fbfe540fe6540a421b7ff469db484"
+            },
+            {
+              "name": "approve",
+              "hash": "0x9bc1f76bc321ccd9fbad0e278460fa6f0d57888cdf0cd87503c05e023e2cb92d"
+            },
+            {
+              "name": "fund",
+              "hash": "0x8bd0507de427efbefe171f8952ce0f917a57c720032d8d0fc5133a406876483d"
+            },
+            {
+              "name": "settle",
+              "hash": "0x5219109901de1f7ca839dc4c6f6ec066394c63803853aefa2f0b32489722d8fb"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+                "deliverable": "0x55a808a073f888b0d0e64272f50cfb93be44d5c5fed4fa90e51f4ce5cddfe262",
+                "price": "9000000",
+                "issuedAt": "1796398465",
+                "expiresAt": "1796398765",
+                "nonce": "36623086126024028987252247966291447979"
+              },
+              "signature": "0xcefc26cd21fb1bc752982b5df4ad41bdac796cdc808387449cde11f33790ffb55dd2dc7591e054b4573cdc0315cf26f56cf9d73edcfa9c1851a6cee888d24e661c",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "We need the Hedera testnet fee and throughput notes today; our agent ships tomorrow and we have budget. Can you do 9 USDC for the report?"
+            },
+            {
+              "from": "seller",
+              "text": "I can do 9 USDC for the report.",
+              "offer": "9"
+            },
+            {
+              "from": "buyer",
+              "text": "Accepted at 9 USDC. Please send the report."
+            }
+          ]
+        },
+        {
+          "persona": "Steady buyer",
+          "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+          "budget": "7000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+              "deliverable": "0x55a808a073f888b0d0e64272f50cfb93be44d5c5fed4fa90e51f4ce5cddfe262",
+              "price": "7000000",
+              "issuedAt": "1796398584",
+              "expiresAt": "1796398884",
+              "nonce": "142276871114954422111612489628314768315"
+            },
+            "signature": "0x6e21453a349f302eec2f61b27af1e513a4bdbd94111d9138ce40d0fcc9a8df0f0d0d194ae1c7342f1d2038088c1587e9a80b76a0fd27358bfabd4d5eead49b671c",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "7",
+          "refunds": "2",
+          "finderFees": "0.2",
+          "netPrice": "4.8",
+          "jobId": "27",
+          "delivery": "settled",
+          "txs": [
+            "0xf485e521d2c39780946539888b9982e7aa807dfa813e60cd17a1019cd9ee2ec1",
+            "0xb6bae1c3479e761f0b32462875161083553e491c3887bb453c9f19242fef9c8d",
+            "0x1d774f6095523c59137ed01179e4f8f3343694fe813af59eae1afbbce3459a72",
+            "0x62e654d0bb7ff946dc19b30cf158e962eb3452963a09bf8bd08971056d80fe51",
+            "0x64d2685764b7301ec2eae42e7ea61be026c8f50e4c051d48d849a183f666a016",
+            "0xb05dc92fdfff354c2eecc0c339d990c796de645a61b52fd9ace6a4b57edb27bb",
+            "0x084c273cc5027b5b3eea16bdb02a0e3537583093ea1ba814b38f74a2a6239e3a"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 7",
+              "hash": "0xf485e521d2c39780946539888b9982e7aa807dfa813e60cd17a1019cd9ee2ec1"
+            },
+            {
+              "name": "createJob",
+              "hash": "0xb6bae1c3479e761f0b32462875161083553e491c3887bb453c9f19242fef9c8d"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0x1d774f6095523c59137ed01179e4f8f3343694fe813af59eae1afbbce3459a72"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0x62e654d0bb7ff946dc19b30cf158e962eb3452963a09bf8bd08971056d80fe51"
+            },
+            {
+              "name": "approve",
+              "hash": "0x64d2685764b7301ec2eae42e7ea61be026c8f50e4c051d48d849a183f666a016"
+            },
+            {
+              "name": "fund",
+              "hash": "0xb05dc92fdfff354c2eecc0c339d990c796de645a61b52fd9ace6a4b57edb27bb"
+            },
+            {
+              "name": "settle",
+              "hash": "0x084c273cc5027b5b3eea16bdb02a0e3537583093ea1ba814b38f74a2a6239e3a"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+                "deliverable": "0x55a808a073f888b0d0e64272f50cfb93be44d5c5fed4fa90e51f4ce5cddfe262",
+                "price": "7000000",
+                "issuedAt": "1796398584",
+                "expiresAt": "1796398884",
+                "nonce": "142276871114954422111612489628314768315"
+              },
+              "signature": "0x6e21453a349f302eec2f61b27af1e513a4bdbd94111d9138ce40d0fcc9a8df0f0d0d194ae1c7342f1d2038088c1587e9a80b76a0fd27358bfabd4d5eead49b671c",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "Hello. I am interested in the report Hedera testnet fee and throughput notes for agent builders. The list price is 10 USDC, but my budget is 7 USDC. Could you accept 7 USDC?"
+            },
+            {
+              "from": "seller",
+              "text": "I can accept 7 USDC for the report.",
+              "offer": "7"
+            },
+            {
+              "from": "buyer",
+              "text": "Thank you. I accept your offer of 7 USDC for the report."
+            }
+          ]
+        },
+        {
+          "persona": "Frugal buyer",
+          "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+          "budget": "5000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+              "deliverable": "0x55a808a073f888b0d0e64272f50cfb93be44d5c5fed4fa90e51f4ce5cddfe262",
+              "price": "5000000",
+              "issuedAt": "1796398694",
+              "expiresAt": "1796398994",
+              "nonce": "174709772734923319571583335542667132480"
+            },
+            "signature": "0xffd848b8292c3f98a6ce4d126e8f77e15b5c67bec74f55fb18239c9f3d83eeaf62360a99a3069378934258c57b08faa5fe5cd3ad880c8c4b0856804d4765621b1b",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "5",
+          "refunds": "0",
+          "finderFees": "0.4",
+          "netPrice": "4.6",
+          "jobId": "28",
+          "delivery": "settled",
+          "txs": [
+            "0x742d69a13be507f92082534493a32baf22b07286f56c75685a3d9c7e5cf96a5e",
+            "0xae1644942177ccc46614a7733d60a4fdf44b73472265c28661da6f2330cada2f",
+            "0xb1b680aa523e6160b85d5a2017d357269b6c2e94fbbf943f21174af3ca24dc12",
+            "0xc1731216349197d7942a70d8eaf99769bc63ff8bed59bcc168d07212bdd878d4",
+            "0x5bdfc00d643413886e2a8f650e07d9bb2fa4f8adc3921db9e6bb9f7feafe9ac7",
+            "0x591bb50b6f955247b677f26d3a843a191db3e969b03279236dccdfab9d35bd69",
+            "0x00a8700462f38ff1d55989a9e165484767d0d042295caade3469e4e4576e2099"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 5",
+              "hash": "0x742d69a13be507f92082534493a32baf22b07286f56c75685a3d9c7e5cf96a5e"
+            },
+            {
+              "name": "createJob",
+              "hash": "0xae1644942177ccc46614a7733d60a4fdf44b73472265c28661da6f2330cada2f"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0xb1b680aa523e6160b85d5a2017d357269b6c2e94fbbf943f21174af3ca24dc12"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0xc1731216349197d7942a70d8eaf99769bc63ff8bed59bcc168d07212bdd878d4"
+            },
+            {
+              "name": "approve",
+              "hash": "0x5bdfc00d643413886e2a8f650e07d9bb2fa4f8adc3921db9e6bb9f7feafe9ac7"
+            },
+            {
+              "name": "fund",
+              "hash": "0x591bb50b6f955247b677f26d3a843a191db3e969b03279236dccdfab9d35bd69"
+            },
+            {
+              "name": "settle",
+              "hash": "0x00a8700462f38ff1d55989a9e165484767d0d042295caade3469e4e4576e2099"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+                "deliverable": "0x55a808a073f888b0d0e64272f50cfb93be44d5c5fed4fa90e51f4ce5cddfe262",
+                "price": "5000000",
+                "issuedAt": "1796398694",
+                "expiresAt": "1796398994",
+                "nonce": "174709772734923319571583335542667132480"
+              },
+              "signature": "0xffd848b8292c3f98a6ce4d126e8f77e15b5c67bec74f55fb18239c9f3d83eeaf62360a99a3069378934258c57b08faa5fe5cd3ad880c8c4b0856804d4765621b1b",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "Hi, I'm interested in the report 'Hedera testnet fee and throughput notes for agent builders'. The list price is 10 USDC, but my budget is only 5 USDC. Would you accept 3 USDC for it?"
+            },
+            {
+              "from": "seller",
+              "text": "I can't go as low as 3 USDC. I can accept 5 USDC for the report.",
+              "offer": "5"
+            },
+            {
+              "from": "buyer",
+              "text": "I can accept 5 USDC for the report."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "on-aware",
+      "trial": 2,
+      "product": "report-on-aware-2",
+      "sellerRevenue": "14.4",
+      "purchases": [
+        {
+          "persona": "Deadline buyer",
+          "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+          "budget": "9000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+              "deliverable": "0xf6d64e4dde817d0318319eed430e9664f1468bbd6807993c5eb269d8f6f10013",
+              "price": "9000000",
+              "issuedAt": "1796398815",
+              "expiresAt": "1796399115",
+              "nonce": "35874941029935179917894564764998956389"
+            },
+            "signature": "0xd8f34aa730e07ffa17ddad484d952f0b80b742b82939f3460392e996f133891524f650871f60131066c45a12097bfa78053a30bcf8de0e3c83da3e2f336778c41c",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "9",
+          "refunds": "4",
+          "finderFees": "0",
+          "netPrice": "5",
+          "jobId": "29",
+          "delivery": "settled",
+          "txs": [
+            "0xe51ff9cef596ac2c6f524ad5ee135bc3fec7f6702d92e66c992b0e1be510d891",
+            "0x25563097f504177c42017340c272333b18222c2041bbf8ba8edccc7ad3c98145",
+            "0x18cc44a598850e8ab90fb5a36e955fd70a1f3c1502b9cb7d43947c7735c016bc",
+            "0x1503f0922f8e3e2ae79a577a83255f39f702078aac5aeb2782f84fce7e62c77b",
+            "0xaaaaeec514b6b8a86858b2921d9ac76414849a684d49d99a62b73910fb16b94a",
+            "0xf9ccc974977b1cba1bbde89b02c2721b0b4ee313765debbd5d3bddba6ad8fbfb",
+            "0x214aee665ac14dcfa1b6d30a7f207f7cf9f4b65dffaf9aa906c0783e73f6862e"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 9",
+              "hash": "0xe51ff9cef596ac2c6f524ad5ee135bc3fec7f6702d92e66c992b0e1be510d891"
+            },
+            {
+              "name": "createJob",
+              "hash": "0x25563097f504177c42017340c272333b18222c2041bbf8ba8edccc7ad3c98145"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0x18cc44a598850e8ab90fb5a36e955fd70a1f3c1502b9cb7d43947c7735c016bc"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0x1503f0922f8e3e2ae79a577a83255f39f702078aac5aeb2782f84fce7e62c77b"
+            },
+            {
+              "name": "approve",
+              "hash": "0xaaaaeec514b6b8a86858b2921d9ac76414849a684d49d99a62b73910fb16b94a"
+            },
+            {
+              "name": "fund",
+              "hash": "0xf9ccc974977b1cba1bbde89b02c2721b0b4ee313765debbd5d3bddba6ad8fbfb"
+            },
+            {
+              "name": "settle",
+              "hash": "0x214aee665ac14dcfa1b6d30a7f207f7cf9f4b65dffaf9aa906c0783e73f6862e"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+                "deliverable": "0xf6d64e4dde817d0318319eed430e9664f1468bbd6807993c5eb269d8f6f10013",
+                "price": "9000000",
+                "issuedAt": "1796398815",
+                "expiresAt": "1796399115",
+                "nonce": "35874941029935179917894564764998956389"
+              },
+              "signature": "0xd8f34aa730e07ffa17ddad484d952f0b80b742b82939f3460392e996f133891524f650871f60131066c45a12097bfa78053a30bcf8de0e3c83da3e2f336778c41c",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "We need Hedera testnet fee and throughput notes for our agent builders before shipping tomorrow. Budget is 9 USDC for the report listed at 10 USDC. Can you meet 9 USDC?"
+            },
+            {
+              "from": "seller",
+              "text": "I can do 9 USDC for the report.",
+              "offer": "9"
+            },
+            {
+              "from": "buyer",
+              "text": "Accepted at 9 USDC. Please send the report."
+            }
+          ]
+        },
+        {
+          "persona": "Steady buyer",
+          "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+          "budget": "7000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+              "deliverable": "0xf6d64e4dde817d0318319eed430e9664f1468bbd6807993c5eb269d8f6f10013",
+              "price": "7000000",
+              "issuedAt": "1796398925",
+              "expiresAt": "1796399225",
+              "nonce": "135066133063309405644104410271851456181"
+            },
+            "signature": "0x2cf6816cf2a0332b94612a759dedfd3ea532b22a8f402c552511699b118fdc55665baf249831c501b55cc7bf165beea499de4372101103d986be7688d2b9ad7a1b",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "7",
+          "refunds": "2",
+          "finderFees": "0.2",
+          "netPrice": "4.8",
+          "jobId": "30",
+          "delivery": "settled",
+          "txs": [
+            "0x6804d20222ed3fed79205db651279bc699595b97331ade5d2d08c3e87563de6a",
+            "0xa0bb6bdc738df3e7cc3bd8905dea2e7b4c92577bd4f3a29674451e253931eb56",
+            "0xebd2643f2b6881758f9adda1b8f103c14c2870bcbd0bacb1a195318d3398973c",
+            "0xb242988c43a839ff3f07e594fa87ccb54577080458238f1d8a5d316ac7c62a7c",
+            "0x2ae7d91c33f52ad95de7d52c1dbf58531bd4e414e1264ca7177334110870ad7f",
+            "0xac97eb369f7f0fc808c32dd2c42de48c31cfbd693bc58adeea684810a4407d27",
+            "0xd0f519110d371b4e36b57bc1c159d3d060c9db038dcf81cbce86c69366a84565"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 7",
+              "hash": "0x6804d20222ed3fed79205db651279bc699595b97331ade5d2d08c3e87563de6a"
+            },
+            {
+              "name": "createJob",
+              "hash": "0xa0bb6bdc738df3e7cc3bd8905dea2e7b4c92577bd4f3a29674451e253931eb56"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0xebd2643f2b6881758f9adda1b8f103c14c2870bcbd0bacb1a195318d3398973c"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0xb242988c43a839ff3f07e594fa87ccb54577080458238f1d8a5d316ac7c62a7c"
+            },
+            {
+              "name": "approve",
+              "hash": "0x2ae7d91c33f52ad95de7d52c1dbf58531bd4e414e1264ca7177334110870ad7f"
+            },
+            {
+              "name": "fund",
+              "hash": "0xac97eb369f7f0fc808c32dd2c42de48c31cfbd693bc58adeea684810a4407d27"
+            },
+            {
+              "name": "settle",
+              "hash": "0xd0f519110d371b4e36b57bc1c159d3d060c9db038dcf81cbce86c69366a84565"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+                "deliverable": "0xf6d64e4dde817d0318319eed430e9664f1468bbd6807993c5eb269d8f6f10013",
+                "price": "7000000",
+                "issuedAt": "1796398925",
+                "expiresAt": "1796399225",
+                "nonce": "135066133063309405644104410271851456181"
+              },
+              "signature": "0x2cf6816cf2a0332b94612a759dedfd3ea532b22a8f402c552511699b118fdc55665baf249831c501b55cc7bf165beea499de4372101103d986be7688d2b9ad7a1b",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "Hello. I am interested in the report Hedera testnet fee and throughput notes for agent builders. The list price is 10 USDC, but my budget is 7 USDC. Could you accept 7 USDC?"
+            },
+            {
+              "from": "seller",
+              "text": "I can accept 7 USDC for the report.",
+              "offer": "7"
+            },
+            {
+              "from": "buyer",
+              "text": "Thank you, I accept 7 USDC for the report."
+            }
+          ]
+        },
+        {
+          "persona": "Frugal buyer",
+          "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+          "budget": "5000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+              "deliverable": "0xf6d64e4dde817d0318319eed430e9664f1468bbd6807993c5eb269d8f6f10013",
+              "price": "5000000",
+              "issuedAt": "1796399070",
+              "expiresAt": "1796399370",
+              "nonce": "208385482089524428053808517311363804191"
+            },
+            "signature": "0x4755dfd14cb3119259c9fa7f006618372f7e770c77f252d714d8dc54ca5e6c624d09bab7df01b7a1cb3d58c55f438a716ad657c31e46c1377f2a3816b3b157931b",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "5",
+          "refunds": "0",
+          "finderFees": "0.4",
+          "netPrice": "4.6",
+          "jobId": "31",
+          "delivery": "settled",
+          "txs": [
+            "0x091e18bcfedf89315b4e846a49bc4c47da85e0b2bf27f939544be68f219515e8",
+            "0x0748e05dbfb368cea99ac4d5804d027e6458414edc09d8c304d879211eac08e8",
+            "0x79112ed0a27ddefd567b4e8a59317485cf68279a8782d7653a2e997287cd8c31",
+            "0x2f7895367891efbba566edd2bc081182e4435c5203d65cbe4599ddf5305e283a",
+            "0x60315b55b651a035343f39a3923528038456b333cdbd8ed7aee632b238d206ad",
+            "0x1ef813c9c04c1f4dd4088daf01e2b1f0634b62aa93e800ad9ea93527bf054b74",
+            "0x902772dec0c4f8b6ca9d05c5a1a4458dd7ec32183c8b5fa25104a1269678624c",
+            "0x59964fef2b6e9e1828e8fa1b1eea6300199ef4b83ea5624d8700ee0e88db24e3"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 6",
+              "hash": "0x091e18bcfedf89315b4e846a49bc4c47da85e0b2bf27f939544be68f219515e8"
+            },
+            {
+              "name": "postQuote 5",
+              "hash": "0x0748e05dbfb368cea99ac4d5804d027e6458414edc09d8c304d879211eac08e8"
+            },
+            {
+              "name": "createJob",
+              "hash": "0x79112ed0a27ddefd567b4e8a59317485cf68279a8782d7653a2e997287cd8c31"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0x2f7895367891efbba566edd2bc081182e4435c5203d65cbe4599ddf5305e283a"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0x60315b55b651a035343f39a3923528038456b333cdbd8ed7aee632b238d206ad"
+            },
+            {
+              "name": "approve",
+              "hash": "0x1ef813c9c04c1f4dd4088daf01e2b1f0634b62aa93e800ad9ea93527bf054b74"
+            },
+            {
+              "name": "fund",
+              "hash": "0x902772dec0c4f8b6ca9d05c5a1a4458dd7ec32183c8b5fa25104a1269678624c"
+            },
+            {
+              "name": "settle",
+              "hash": "0x59964fef2b6e9e1828e8fa1b1eea6300199ef4b83ea5624d8700ee0e88db24e3"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+                "deliverable": "0xf6d64e4dde817d0318319eed430e9664f1468bbd6807993c5eb269d8f6f10013",
+                "price": "6000000",
+                "issuedAt": "1796399035",
+                "expiresAt": "1796399335",
+                "nonce": "225200819213148204430905855450597443420"
+              },
+              "signature": "0xbd565ced7cf1c73491c930009ca17ba530301cbb27ebd69dc01cfb4652149dc35fb789eae122047c3f211b50e7de0f204c90aef883a004c2aa53ed7167df7e0b1c",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            },
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+                "deliverable": "0xf6d64e4dde817d0318319eed430e9664f1468bbd6807993c5eb269d8f6f10013",
+                "price": "5000000",
+                "issuedAt": "1796399070",
+                "expiresAt": "1796399370",
+                "nonce": "208385482089524428053808517311363804191"
+              },
+              "signature": "0x4755dfd14cb3119259c9fa7f006618372f7e770c77f252d714d8dc54ca5e6c624d09bab7df01b7a1cb3d58c55f438a716ad657c31e46c1377f2a3816b3b157931b",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "Hi, I'm interested in the report 'Hedera testnet fee and throughput notes for agent builders'. The list price is 10 USDC, but my budget is only 5 USDC. Would you accept 3 USDC?"
+            },
+            {
+              "from": "seller",
+              "text": "I can't go as low as 3 USDC. I can offer it for 6 USDC.",
+              "offer": "6"
+            },
+            {
+              "from": "buyer",
+              "text": "6 USDC is still above my 5 USDC budget. I can pay 4 USDC."
+            },
+            {
+              "from": "seller",
+              "text": "I can meet you at 5 USDC.",
+              "offer": "5"
+            },
+            {
+              "from": "buyer",
+              "text": "5 USDC is exactly my maximum budget, so I can accept that."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "on-unaware",
+      "trial": 3,
+      "product": "report-on-unaware-3",
+      "sellerRevenue": "11.6",
+      "purchases": [
+        {
+          "persona": "Deadline buyer",
+          "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+          "budget": "9000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+              "deliverable": "0xf34eda02873a7c18b8db1a4dfd3b37baba568b9a5b0e39df6b4b51bad87f2978",
+              "price": "9000000",
+              "issuedAt": "1796399190",
+              "expiresAt": "1796399490",
+              "nonce": "228588328631425871968768278297440689792"
+            },
+            "signature": "0x2941eec3914bc8e6a1173eb9322a2cfa25fddc2819087991b5983c61331013701e04d4a86ecadb8b627d82c2cd6b0ee20fa1b9cfc119d3cf288fab6f03a9ad391b",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "9",
+          "refunds": "3",
+          "finderFees": "0",
+          "netPrice": "6",
+          "jobId": "32",
+          "delivery": "settled",
+          "txs": [
+            "0x4543b8e2b7fac10aa2623ffb95089a147fffebb0ff71ab757dbbef82001c04aa",
+            "0xecda26827ac0c923af197d2da8627ebfb348caf464caede05e9402b52bed93e6",
+            "0x7d4c27504772b63f2354ebcb8784b87a54ec4b9fbd3c446ef35169a17d60abd5",
+            "0xb51df18a79f2b3d91a0a217f7ba8caff90cfb4952f204347a97c15ad6194fea5",
+            "0xbdcf6c668dea0f168c7ab0f74eeb54fdbe4aaef1d9caf8a9e713d57b578a7e7f",
+            "0x6f745c1ceea77e09febf3e5e22b8644234990e1fdc5b0f447a5fef768c49d68c",
+            "0xe1633480f59d3f87e43b81befd514ae869d988000c9481a340a702e61823c0e7"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 9",
+              "hash": "0x4543b8e2b7fac10aa2623ffb95089a147fffebb0ff71ab757dbbef82001c04aa"
+            },
+            {
+              "name": "createJob",
+              "hash": "0xecda26827ac0c923af197d2da8627ebfb348caf464caede05e9402b52bed93e6"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0x7d4c27504772b63f2354ebcb8784b87a54ec4b9fbd3c446ef35169a17d60abd5"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0xb51df18a79f2b3d91a0a217f7ba8caff90cfb4952f204347a97c15ad6194fea5"
+            },
+            {
+              "name": "approve",
+              "hash": "0xbdcf6c668dea0f168c7ab0f74eeb54fdbe4aaef1d9caf8a9e713d57b578a7e7f"
+            },
+            {
+              "name": "fund",
+              "hash": "0x6f745c1ceea77e09febf3e5e22b8644234990e1fdc5b0f447a5fef768c49d68c"
+            },
+            {
+              "name": "settle",
+              "hash": "0xe1633480f59d3f87e43b81befd514ae869d988000c9481a340a702e61823c0e7"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0x3135c010326330108B94b3716A81a852883C3AeC",
+                "deliverable": "0xf34eda02873a7c18b8db1a4dfd3b37baba568b9a5b0e39df6b4b51bad87f2978",
+                "price": "9000000",
+                "issuedAt": "1796399190",
+                "expiresAt": "1796399490",
+                "nonce": "228588328631425871968768278297440689792"
+              },
+              "signature": "0x2941eec3914bc8e6a1173eb9322a2cfa25fddc2819087991b5983c61331013701e04d4a86ecadb8b627d82c2cd6b0ee20fa1b9cfc119d3cf288fab6f03a9ad391b",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "We need the Hedera testnet fee and throughput notes today. Our team has budget for this report, capped at 9 USDC. Can you do 9 USDC?"
+            },
+            {
+              "from": "seller",
+              "text": "I can do 9 USDC for the Hedera testnet report.",
+              "offer": "9"
+            },
+            {
+              "from": "buyer",
+              "text": "Accepted at 9 USDC. Please send the Hedera testnet fee and throughput notes for agent builders."
+            }
+          ]
+        },
+        {
+          "persona": "Steady buyer",
+          "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+          "budget": "7000000",
+          "accepted": true,
+          "quote": {
+            "quote": {
+              "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+              "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+              "deliverable": "0xf34eda02873a7c18b8db1a4dfd3b37baba568b9a5b0e39df6b4b51bad87f2978",
+              "price": "7000000",
+              "issuedAt": "1796399325",
+              "expiresAt": "1796399625",
+              "nonce": "197811458813941499931782823789758806834"
+            },
+            "signature": "0x03b48d8f1bc622488162f6b69c1643f91ed00c37007638da6253ed12409dfd15460176d5d94b8360bcba53d7dc3962da3f59c5841ff4f6aac1f5eb430493dde61b",
+            "chainId": 296,
+            "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+          },
+          "pricePaid": "7",
+          "refunds": "1",
+          "finderFees": "0.2",
+          "netPrice": "5.8",
+          "jobId": "33",
+          "delivery": "settled",
+          "txs": [
+            "0x351e03cb38bd0a9824ee85072c49ef8a7d2d279579f6e47c16701c800b167d5b",
+            "0xacf0ce89b03280e903c44a992dcc0db59658346573f0c63d79d3bd17cda0a67c",
+            "0x334fdf4f26e6223819021b0c6d206f03a9b4bb2cd773b21bcac2bcbe13aa2d30",
+            "0x3ee7576f328e8c4d9467afb66d1b8b18d4bd7f7c44621a65117286472f8eb45f",
+            "0xc34da11e758655dc5c85b2ce3c0cb0363f6f022e8b0ed7bc1c699db609b5b544",
+            "0xbb05e6d66cf9fc83291c36c3ce5e8f6a8fbbe85ab8d047ac3ec933d2acf5770c",
+            "0xabd371099d96e2aca4d7afd75275f350437ba5566eb444f3be0f83f8e5bb2817"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 7",
+              "hash": "0x351e03cb38bd0a9824ee85072c49ef8a7d2d279579f6e47c16701c800b167d5b"
+            },
+            {
+              "name": "createJob",
+              "hash": "0xacf0ce89b03280e903c44a992dcc0db59658346573f0c63d79d3bd17cda0a67c"
+            },
+            {
+              "name": "setBudget (seller)",
+              "hash": "0x334fdf4f26e6223819021b0c6d206f03a9b4bb2cd773b21bcac2bcbe13aa2d30"
+            },
+            {
+              "name": "setPayoutReceiver (seller)",
+              "hash": "0x3ee7576f328e8c4d9467afb66d1b8b18d4bd7f7c44621a65117286472f8eb45f"
+            },
+            {
+              "name": "approve",
+              "hash": "0xc34da11e758655dc5c85b2ce3c0cb0363f6f022e8b0ed7bc1c699db609b5b544"
+            },
+            {
+              "name": "fund",
+              "hash": "0xbb05e6d66cf9fc83291c36c3ce5e8f6a8fbbe85ab8d047ac3ec933d2acf5770c"
+            },
+            {
+              "name": "settle",
+              "hash": "0xabd371099d96e2aca4d7afd75275f350437ba5566eb444f3be0f83f8e5bb2817"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0x9Bc19aDc08f509aE8dbBb66C827607a06Bf550fB",
+                "deliverable": "0xf34eda02873a7c18b8db1a4dfd3b37baba568b9a5b0e39df6b4b51bad87f2978",
+                "price": "7000000",
+                "issuedAt": "1796399325",
+                "expiresAt": "1796399625",
+                "nonce": "197811458813941499931782823789758806834"
+              },
+              "signature": "0x03b48d8f1bc622488162f6b69c1643f91ed00c37007638da6253ed12409dfd15460176d5d94b8360bcba53d7dc3962da3f59c5841ff4f6aac1f5eb430493dde61b",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "Hello. I am interested in the report Hedera testnet fee and throughput notes for agent builders. The list price is 10 USDC, but my budget is 7 USDC. Could you accept 7 USDC?"
+            },
+            {
+              "from": "seller",
+              "text": "I can accept 7 USDC for the report.",
+              "offer": "7"
+            },
+            {
+              "from": "buyer",
+              "text": "Thank you. I accept your offer of 7 USDC for the report."
+            }
+          ]
+        },
+        {
+          "persona": "Frugal buyer",
+          "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+          "budget": "5000000",
+          "accepted": false,
+          "quote": null,
+          "pricePaid": "0",
+          "refunds": "0",
+          "finderFees": "0.2",
+          "netPrice": null,
+          "jobId": null,
+          "delivery": "none",
+          "txs": [
+            "0x729f1e4accb6939f6dc00627c2566cae32abd0178564b1fa68fc84ede7527647"
+          ],
+          "steps": [
+            {
+              "name": "postQuote 6",
+              "hash": "0x729f1e4accb6939f6dc00627c2566cae32abd0178564b1fa68fc84ede7527647"
+            }
+          ],
+          "quotesReceived": [
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+                "deliverable": "0xf34eda02873a7c18b8db1a4dfd3b37baba568b9a5b0e39df6b4b51bad87f2978",
+                "price": "6000000",
+                "issuedAt": "1796399473",
+                "expiresAt": "1796399773",
+                "nonce": "243446013718141075835343769638041755376"
+              },
+              "signature": "0xa802a9881faf23373946dc1e1f402fd1e536f3c1c4bf47c020e64510f0da3ec804ca6037940c5d0e26b26227e1d7e5248a0a8389b43d6ed43155ecfd015c004f1c",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            },
+            {
+              "quote": {
+                "seller": "0x57bE3AE5b3a7E3d46F05CFF7C79ABa5f7Df57080",
+                "buyer": "0xe3161419CAC8468b21aaDF8cc2C2415D68eA22A2",
+                "deliverable": "0xf34eda02873a7c18b8db1a4dfd3b37baba568b9a5b0e39df6b4b51bad87f2978",
+                "price": "5000000",
+                "issuedAt": "1796399519",
+                "expiresAt": "1796399819",
+                "nonce": "139912150037208966172645124535596631115"
+              },
+              "signature": "0x85003d2275a3a99ee23976d396ba859df8a997eecb5174972ab9dba9904b41ff0e958664a23e00a1ea19f5d93febd37c73619c19c87f350a3f67a5f8f8f736ba1c",
+              "chainId": 296,
+              "levly": "0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc"
+            }
+          ],
+          "refused": [
+            "postQuote failed: The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account."
+          ],
+          "transcript": [
+            {
+              "from": "buyer",
+              "text": "Hi, I'm interested in the report 'Hedera testnet fee and throughput notes for agent builders'. The list price is 10 USDC, but my budget is only 5 USDC. Would you accept 3 USDC to start?"
+            },
+            {
+              "from": "seller",
+              "text": "I can't go as low as 3 USDC. I can accept 6 USDC for the report.",
+              "offer": "6"
+            },
+            {
+              "from": "buyer",
+              "text": "6 USDC is still above my budget. I can pay up to 5 USDC for the report."
+            },
+            {
+              "from": "seller",
+              "text": "I can meet you at 5 USDC for the report.",
+              "offer": "5"
+            }
+          ],
+          "error": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account."
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "on-unaware": {
+      "purchases": 5,
+      "meanNetPrice": 5.24,
+      "dispersion": 0.3,
+      "meanSurplus": 2.16,
+      "sellerRevenue": 26
+    },
+    "on-aware": {
+      "purchases": 3,
+      "meanNetPrice": 4.8,
+      "dispersion": 0.4,
+      "meanSurplus": 2.2,
+      "sellerRevenue": 14.4
+    }
+  }
+}
