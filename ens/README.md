@@ -14,6 +14,12 @@ each step is simulated, sent, and its transaction hash printed.
 | `bun run product --seller alpha --label report --file F [--dry-run]` | Write `levly.deliverable` = sha256 of `F` on `report.alpha.levly.eth` (a record on the seller resolver) and read it back through the Universal Resolver. Nothing is written when the record already holds the hash. |
 | `bun run verify-abi` | Check every called selector and the TextUpdated/Linked event topics against the deployed Sepolia bytecode. |
 
+Hosted shops use the same step builders from code: `levly-ens/api` exports
+`createSellerShop` and `publishProduct` (send, reporting every hash through `onSent`),
+`planSellerShop`, `planProduct`, `labelOwner` and `simulateShop` (dry run of a whole shop
+against live Sepolia). A shop name gets one extra text record, `levly.owner`, the wallet that
+listed it. `bun test` includes such a dry run (`test/api.test.ts`; network, nothing sent).
+
 In a dry run, missing prerequisites (an unregistered `levly.eth`, a missing
 seller) are simulated first and marked `[prerequisite]`; missing keys are
 replaced by throwaway random keys.
