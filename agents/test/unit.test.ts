@@ -260,3 +260,11 @@ describe("scheduleDecision with a schedule margin", () => {
     expect(_scheduleDecision([sale(1000n), sale(1200n)], 900n, [1005n])).toBe(1201n);
   });
 });
+
+import { scheduledCallReserve } from "../src/seller/watcher";
+describe("scheduledCallReserve", () => {
+  test("covers the full scheduled gas limit at the current price with 25% headroom", () => {
+    // 3,000,000 gas at 183 tinybar (1.83e12 weibar) = 5.49 HBAR; reserve 6.8625 HBAR.
+    expect(scheduledCallReserve(3_000_000n, 1_830_000_000_000n)).toBe(6_862_500_000_000_000_000n);
+  });
+});

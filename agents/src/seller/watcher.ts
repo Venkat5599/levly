@@ -84,7 +84,7 @@ export function hssSettings(chainId: number, env: Record<string, string | undefi
     enabled: hedera && !(flag && OFF_VALUES.includes(flag)),
     minLevlyBalance: hbar("HSS_MIN_LEVLY_HBAR", "4"),
     topUpAmount: hbar("HSS_TOPUP_HBAR", "5"),
-    topUpCap: hbar("HSS_TOPUP_CAP_HBAR", "20"),
+    topUpCap: hbar("HSS_TOPUP_CAP_HBAR", "60"),
     senderReserve: hbar("HSS_SENDER_RESERVE_HBAR", "2"),
     fallbackDelay: Number(env.HSS_FALLBACK_DELAY?.trim() || 60),
     ...over,
@@ -125,6 +125,15 @@ export function fallbackDue(sales: Sale[], now: bigint, scheduledAts: Iterable<b
     const cover = ats.find((a) => a >= s.releaseAt + 1n);
     return cover === undefined || now > cover + BigInt(delay);
   });
+}
+
+/**
+ * HBAR (wei) Levly must hold when a scheduled release runs: the network charges the scheduled
+ * call's payer (Levly) up front for its whole gas limit at the gas price of that moment, so keep
+ * 25% headroom over gasLimit x current price.
+ */
+export function scheduledCallReserve(gasLimit: bigint, gasPrice: bigint): bigint {
+  return (gasLimit * gasPrice * 125n) / 100n;
 }
 
 /** Top-up needed before scheduling, or 0 when Levly holds enough or the cap is reached. */
@@ -404,7 +413,11 @@ export class Watcher {
   private async ensureLevlyHbar(signer: Signer): Promise<bigint> {
     const { info } = this.o;
     let balance = await signer.publicClient.getBalance({ address: info.levly });
-    const amount = topUpAmount(balance, this.topUpSent, this.hss);
+    const need = await this.scheduledReserve(signer);
+    this.lastReserve = need;
+    const s = { ...this.hss, minLevlyBalance: need > this.hss.minLevlyBalance ? need : this.hss.minLevlyBalance };
+    if (need - balance > s.topUpAmount) s.topUpAmount = need - balance;
+    const amount = topUpAmount(balance, this.topUpSent, s);
     if (amount === 0n) return balance;
     const from = this.topUpSigner() ?? signer;
     const own = await from.publicClient.getBalance({ address: from.account.address });
@@ -427,13 +440,30 @@ export class Watcher {
     return balance;
   }
 
+  private scheduledGas: bigint | null = null;
+  private lastReserve = 0n;
+
+  /** scheduledCallReserve for this deployment at the current gas price. */
+  private async scheduledReserve(signer: Signer): Promise<bigint> {
+    if (this.scheduledGas === null) {
+      try {
+        this.scheduledGas = (await signer.publicClient.readContract({ address: this.o.info.levly, abi: [{ type: "function", name: "SCHEDULED_RELEASE_GAS", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }] as const, functionName: "SCHEDULED_RELEASE_GAS" })) as bigint;
+      } catch {
+        this.scheduledGas = 3_000_000n;
+      }
+    }
+    return scheduledCallReserve(this.scheduledGas, await signer.publicClient.getGasPrice());
+  }
+
   private async schedule(tenant: Tenant, bookId: Hex, at: bigint): Promise<void> {
     const { info } = this.o;
     const signer = tenant.signer;
     try {
       const balance = await this.ensureLevlyHbar(signer);
-      if (balance === 0n) {
-        this.log(`scheduleRelease ${bookId} skipped: Levly holds no HBAR`);
+      if (balance < this.lastReserve) {
+        // The network would refuse the scheduled call (INSUFFICIENT_PAYER_BALANCE); the
+        // fallback loop releases instead, so do not pay for a schedule that cannot run.
+        this.log(`scheduleRelease ${bookId} skipped: Levly holds ${balance} wei, a scheduled release needs ${this.lastReserve}`);
         return;
       }
       const { hash, receipt } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "scheduleRelease", args: [bookId], gas: 2_000_000n });
