@@ -55,10 +55,11 @@ export function loadBooks(): Promise<BooksJson> {
     try {
       const { events: evs } = await events(cfg);
       const byBook = new Map<string, { seller: string | null; jobId: bigint | null; last: ConsoleEvent }>();
-      let refunds = 0n, finderFees = 0n, released = 0n;
+      let refunds = 0n, finderFees = 0n, released = 0n, finderAccrued = 0n;
       for (const e of evs) {
         if (e.name === "Refunded") refunds += big(e.args.amount);
         if (e.name === "FinderPaid") finderFees += big(e.args.amount);
+        if (e.name === "FinderAccrued") finderAccrued += big(e.args.amount);
         if (e.name === "Released") released += big(e.args.amount);
         const b = bookOf(e);
         if (!b) continue;
@@ -78,7 +79,7 @@ export function loadBooks(): Promise<BooksJson> {
         }),
       );
       books.sort((a, b) => tsNum(b.lastActivity ?? "0") - tsNum(a.lastActivity ?? "0"));
-      const totals = { books: books.length, liveSales: books.reduce((n, b) => n + b.liveSales, 0), refunds: refunds.toString(), finderFees: finderFees.toString(), released: released.toString() };
+      const totals = { books: books.length, liveSales: books.reduce((n, b) => n + b.liveSales, 0), refunds: refunds.toString(), finderFees: finderFees.toString(), finderAccrued: finderAccrued.toString(), released: released.toString() };
       return { ...meta(status, d), totals, books };
     } catch (e) {
       return { ...meta({ connected: false, missing: [], error: errMsg(e) }, d), totals: null, books: [] };
@@ -120,7 +121,10 @@ export function loadBook(bookId: string): Promise<BookJson> {
         jobIds.map(async (j) => {
           const raw = await cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "saleOf", args: [BigInt(j)] });
           const x = toSale(raw);
+          const acc = (await cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "accrualsOf", args: [BigInt(j)] })) as readonly { finder: string; amount: bigint }[];
           return {
+            accrued: acc.reduce((n, a) => n + a.amount, 0n).toString(),
+            finders: acc.map((a) => ({ finder: a.finder, amount: a.amount.toString() })),
             jobId: j,
             buyer: x.buyer,
             price: x.price.toString(),
@@ -151,6 +155,27 @@ export function loadBook(bookId: string): Promise<BookJson> {
   });
 }
 
+// ---------------------------------------------------------------- event feed (overview tables)
+
+export type FeedJson = Meta & { events: (EventJson & { bookId: string | null })[] };
+
+/** Every Levly event, newest first, with decoded names and fields. */
+export function loadFeed(): Promise<FeedJson> {
+  return cached("feed", async () => {
+    const { status, cfg } = await hederaConfig();
+    if (!cfg) return { ...meta(status, null), events: [] };
+    try {
+      const { events: evs } = await events(cfg);
+      const list = [...evs]
+        .sort((a, b) => tsNum(b.timestamp) - tsNum(a.timestamp) || b.logIndex - a.logIndex)
+        .map((e) => ({ ...eventJson(e), bookId: bookOf(e) }));
+      return { ...meta(status, cfg.deployment), events: list };
+    } catch (e) {
+      return { ...meta({ connected: false, missing: [], error: errMsg(e) }, cfg.deployment), events: [] };
+    }
+  });
+}
+
 // ---------------------------------------------------------------- /api/levly/agents
 
 export function loadAgents(): Promise<AgentsJson> {
@@ -170,15 +195,18 @@ export function loadAgents(): Promise<AgentsJson> {
               tokenTransfers({ mirrorUrl: cfg.mirrorUrl, token: d.token, account: a.address as Address, fromTimestamp: d.deployTimestamp }),
             );
             const l = ledgerOf(evs, transfers, a.address, gateway);
+            // The gateway sells inference: token transfers to it are its income.
+            const isGateway = gateway != null && lc(a.address) === lc(gateway);
+            const inferenceSales = isGateway ? transfers.filter((t) => lc(t.to) === lc(a.address) && lc(t.from) !== lc(a.address)).reduce((n, t) => n + t.value, 0n) : 0n;
             return {
               name: a.name,
               address: a.address,
-              income: { released: l.income.released.toString(), finderFees: l.income.finderFees.toString(), refunds: l.income.refunds.toString() },
+              income: { released: l.income.released.toString(), finderFees: l.income.finderFees.toString(), refunds: l.income.refunds.toString(), inferenceSales: inferenceSales.toString() },
               spend: { purchases: l.spend.purchases.toString(), inference: l.spend.inference.toString() },
-              net: l.net.toString(),
+              net: (l.net + inferenceSales).toString(),
             };
           } catch (e) {
-            const z = { released: "0", finderFees: "0", refunds: "0" };
+            const z = { released: "0", finderFees: "0", refunds: "0", inferenceSales: "0" };
             return { name: a.name, address: a.address, income: z, spend: { purchases: "0", inference: "0" }, net: "0", error: errMsg(e) };
           }
         }),
@@ -202,6 +230,18 @@ function contextProducts(context: string | null): string[] {
   }
 }
 
+/** Product labels from the seller's GET /products (agent-endpoint[web]); 10 second timeout. */
+async function endpointProducts(endpoint: string): Promise<{ labels: string[]; error?: string }> {
+  try {
+    const res = await fetch(`${endpoint.replace(/\/+$/, "")}/products`, { signal: AbortSignal.timeout(10_000), cache: "no-store" });
+    if (!res.ok) return { labels: [], error: `GET /products returned ${res.status}` };
+    const j = (await res.json()) as { products?: { product?: unknown }[] };
+    return { labels: (j.products ?? []).map((p) => p.product).filter((x): x is string => typeof x === "string" && /^[a-z0-9-]+$/i.test(x)) };
+  } catch (e) {
+    return { labels: [], error: `GET /products failed: ${errMsg(e)}` };
+  }
+}
+
 export function loadEns(): Promise<EnsJson> {
   return cached("ens", async () => {
     const client = sepoliaClient();
@@ -216,20 +256,34 @@ export function loadEns(): Promise<EnsJson> {
       names.map(async (name) => {
         try {
           const r = await resolveSeller(client, name, { strict: false });
+          const fromEndpoint = r.endpoint ? await endpointProducts(r.endpoint) : { labels: [], error: "agent-endpoint[web] is missing" };
+          const labels = [...new Set([...contextProducts(r.context), ...fromEndpoint.labels])];
           const products = await Promise.all(
-            contextProducts(r.context).map(async (label) => {
+            labels.map(async (label) => {
               let full = `${label}.${r.name}`;
               try {
                 full = productName(label, r.name);
                 const p = await resolveProduct(client, full);
                 let changed: boolean | null = null, lastChange: string | null = null, lastChangeTx: string | null = null;
+                let freshnessError: string | undefined;
                 if (window) {
-                  // Freshness reads Sepolia logs over the last WINDOW seconds only.
-                  const changes = await getRecordChanges(client, full, now - BigInt(window));
-                  changed = changes.length > 0;
-                  const last = changes[changes.length - 1];
-                  if (last) { lastChange = last.timestamp.toString(); lastChangeTx = last.transactionHash; }
+                  // Freshness reads Sepolia logs over the last WINDOW seconds only. A failed log read
+                  // (public RPCs reject some requests under load) is retried once and then reported,
+                  // without hiding the deliverable itself.
+                  for (let attempt = 0; attempt < 2; attempt++) {
+                    try {
+                      const changes = await getRecordChanges(client, full, now - BigInt(window));
+                      changed = changes.length > 0;
+                      const last = changes[changes.length - 1];
+                      if (last) { lastChange = last.timestamp.toString(); lastChangeTx = last.transactionHash; }
+                      freshnessError = undefined;
+                      break;
+                    } catch (e) {
+                      freshnessError = `freshness check failed: ${errMsg(e)}`;
+                    }
+                  }
                 }
+                if (freshnessError) return { label, name: full, deliverable: p.deliverable, changedWithinWindow: null, lastChange: null, lastChangeTx: null, error: freshnessError };
                 return { label, name: full, deliverable: p.deliverable, changedWithinWindow: changed, lastChange, lastChangeTx };
               } catch (e) {
                 return { label, name: full, deliverable: null, changedWithinWindow: null, lastChange: null, lastChangeTx: null, error: errMsg(e) };
@@ -244,6 +298,7 @@ export function loadEns(): Promise<EnsJson> {
             endpoint: r.endpoint,
             context: r.context,
             products,
+            productsError: fromEndpoint.error,
           };
         } catch (e) {
           return { name, signer: null, levly: null, levlyMatches: null, endpoint: null, context: null, products: [], error: errMsg(e) };
@@ -252,4 +307,73 @@ export function loadEns(): Promise<EnsJson> {
     );
     return { ...meta({ connected: true, missing: [] }, d), window, sellers };
   });
+}
+
+// ---------------------------------------------------------------- /api/levly/purchases
+
+export type PurchaseJson = SaleJson & { bookId: string; refunds: { amount: string; txHash: string; timestamp: string }[] };
+export type FinderJson = { jobId: string; bookId: string; accrued: string; paid: string; txs: string[] };
+export type PurchasesJson = Meta & { buyer: string; chainTime: string | null; sales: PurchaseJson[]; finder: FinderJson[] };
+
+/**
+ * Sales bought by `buyer` (SaleOpened events from the mirror node plus `extraJobs`, which the
+ * Buy page passes for sales the mirror node may not show yet), each read with `saleOf`, and the
+ * finder fees `buyer` accrued as a quote poster.
+ */
+export async function loadPurchases(buyer: string, extraJobs: string[] = []): Promise<PurchasesJson> {
+  const who = lc(buyer);
+  const { status, cfg } = await hederaConfig();
+  if (!cfg) return { ...meta(status, null), buyer, chainTime: null, sales: [], finder: [] };
+  const d = cfg.deployment;
+  try {
+    const { events: evs } = await events(cfg);
+    const jobs = new Set<string>(extraJobs.filter((j) => /^[1-9][0-9]*$/.test(j)));
+    for (const e of evs) if (e.name === "SaleOpened" && lc(e.args.buyer) === who) jobs.add(s(e.args.jobId));
+    const finderJobs = new Set<string>();
+    for (const e of evs) if ((e.name === "FinderAccrued" || e.name === "FinderPaid") && lc(e.args.finder) === who) finderJobs.add(s(e.args.jobId));
+    const block = await cfg.client.getBlock({ blockTag: "latest" });
+    const read = (functionName: "saleOf" | "bookOfJob", j: string) => cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName, args: [BigInt(j)] });
+    const sales = (
+      await Promise.all(
+        [...jobs].map(async (j): Promise<PurchaseJson | null> => {
+          const x = toSale((await read("saleOf", j)) as never);
+          if (x.jobId === 0n || lc(x.buyer) !== who) return null;
+          const bookId = lc(await read("bookOfJob", j));
+          const refunds = evs
+            .filter((e) => e.name === "Refunded" && s(e.args.jobId) === j)
+            .map((e) => ({ amount: s(e.args.amount), txHash: e.txHash, timestamp: e.timestamp }));
+          const acc = (await cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "accrualsOf", args: [BigInt(j)] })) as readonly { finder: string; amount: bigint }[];
+          return {
+            accrued: acc.reduce((n, a) => n + a.amount, 0n).toString(),
+            finders: acc.map((a) => ({ finder: a.finder, amount: a.amount.toString() })),
+            jobId: j,
+            bookId,
+            buyer: x.buyer,
+            price: x.price.toString(),
+            floor: x.floor.toString(),
+            refunded: x.refunded.toString(),
+            feesPaid: x.feePaid.toString(),
+            status: x.status,
+            paidAt: x.paidAt.toString(),
+            releaseAt: x.releaseAt.toString(),
+            live: x.status === "Pending" || x.status === "Completed",
+            refunds,
+          };
+        }),
+      )
+    ).filter((x): x is PurchaseJson => x !== null);
+    sales.sort((a, b) => Number(b.paidAt) - Number(a.paidAt));
+    const finder = await Promise.all(
+      [...finderJobs].map(async (j) => {
+        const accrued = (await cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "accruedFee", args: [BigInt(j), buyer as Address] })) as bigint;
+        const paidEvents = evs.filter((e) => e.name === "FinderPaid" && s(e.args.jobId) === j && lc(e.args.finder) === who);
+        const paid = paidEvents.reduce((n, e) => n + big(e.args.amount), 0n);
+        const txs = evs.filter((e) => (e.name === "FinderAccrued" || e.name === "FinderPaid") && s(e.args.jobId) === j && lc(e.args.finder) === who).map((e) => e.txHash);
+        return { jobId: j, bookId: lc(await read("bookOfJob", j)), accrued: accrued.toString(), paid: paid.toString(), txs: [...new Set(txs)] };
+      }),
+    );
+    return { ...meta(status, d), buyer, chainTime: block.timestamp.toString(), sales, finder };
+  } catch (e) {
+    return { ...meta({ connected: false, missing: [], error: errMsg(e) }, d), buyer, chainTime: null, sales: [], finder: [] };
+  }
 }

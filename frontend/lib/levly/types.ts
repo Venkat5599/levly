@@ -13,7 +13,7 @@ export type BookRow = {
   lastActivity: string | null;
   lastTx: string | null;
 };
-export type Totals = { books: number; liveSales: number; refunds: string; finderFees: string; released: string };
+export type Totals = { books: number; liveSales: number; refunds: string; finderFees: string; finderAccrued: string; released: string };
 export type BooksJson = Meta & { totals: Totals | null; books: BookRow[] };
 
 export type SaleJson = {
@@ -23,6 +23,9 @@ export type SaleJson = {
   floor: string;
   refunded: string;
   feesPaid: string;
+  /** sum of accrualsOf(jobId): finder fees owed on this sale, paid at release */
+  accrued: string;
+  finders: { finder: string; amount: string }[];
   status: string;
   paidAt: string;
   releaseAt: string;
@@ -42,7 +45,7 @@ export type BookJson = Meta & {
 export type LedgerJson = {
   name: string;
   address: string;
-  income: { released: string; finderFees: string; refunds: string };
+  income: { released: string; finderFees: string; refunds: string; inferenceSales: string };
   spend: { purchases: string; inference: string };
   net: string;
   error?: string;
@@ -58,6 +61,8 @@ export type SellerJson = {
   endpoint: string | null;
   context: string | null;
   products: ProductJson[];
+  /** why GET /products on the endpoint could not be read, if it could not */
+  productsError?: string;
   error?: string;
 };
 export type EnsJson = Meta & { window: number | null; sellers: SellerJson[] };
