@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Addr, Board, Disconnected, Empty, href, matches, MetricList, one, type Params, PageHead, ReportLink, SearchBox, SectionHead, StatCard, Tx } from "@/components/console/ui";
-import { loadBooks } from "@/lib/levly/data";
+import { type FeedJson, loadBooks, loadFeed } from "@/lib/levly/data";
 import { amount, short, time } from "@/lib/levly/format";
 
 const METRICS = ["books", "live", "refunds", "fees", "released"] as const;
@@ -15,7 +15,7 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
   const metric: Metric = (METRICS as readonly string[]).includes(one(sp, "metric")) ? (one(sp, "metric") as Metric) : "books";
   const tab: Tab = (TABS as readonly string[]).includes(one(sp, "tab")) ? (one(sp, "tab") as Tab) : "books";
   const q = one(sp, "q");
-  const data = await loadBooks();
+  const [data, feed] = await Promise.all([loadBooks(), loadFeed()]);
   const t = data.status.connected ? data.totals : null;
 
   const keep = { metric: metric === "books" ? undefined : metric, tab: tab === "books" ? undefined : tab };
@@ -27,12 +27,13 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
         books: { label: "Books", value: String(t.books), unit: undefined, chip: { text: `${t.liveSales} live sales`, up: t.liveSales > 0 } },
         live: { label: "Live sales", value: String(t.liveSales), unit: undefined, chip: { text: `in ${booksWithLive} ${booksWithLive === 1 ? "book" : "books"}`, up: t.liveSales > 0 } },
         refunds: { label: "Refunded to buyers", value: amount(t.refunds), unit: "tokens", chip: { text: "to buyers", up: pos(t.refunds) } },
-        fees: { label: "Finder fees paid", value: amount(t.finderFees), unit: "tokens", chip: { text: "to finders", up: pos(t.finderFees) } },
+        fees: { label: "Finder fees accrued", value: amount(t.finderAccrued), unit: "tokens", chip: { text: `${amount(t.finderFees)} paid so far`, up: pos(t.finderFees) } },
         released: { label: "Released to sellers", value: amount(t.released), unit: "tokens", chip: { text: "to sellers", up: pos(t.released) } },
       }[metric];
 
+  const view = EVENT_VIEWS[metric as keyof typeof EVENT_VIEWS] ?? (tab === "activity" ? EVENT_VIEWS.activity : null);
   const rows = data.books
-    .filter((b) => (tab === "live" ? b.liveSales > 0 : true))
+    .filter((b) => (tab === "live" || metric === "live" ? b.liveSales > 0 : true))
     .filter((b) => matches(q, b.bookId, b.seller, b.deliverable));
   const mHref = (m: Metric) => href("/console", { metric: m === "books" ? undefined : m, tab: keep.tab, q: q || undefined });
   const tHref = (k: Tab) => href("/console", { metric: keep.metric, tab: k === "books" ? undefined : k, q: q || undefined });
@@ -44,7 +45,7 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
       <div className="cs-stats">
         <div className="cs-stat-col">
           <StatCard label={stat.label} value={stat.value} unit={stat.unit} chip={stat.chip} />
-          <ReportLink to="/api/levly/books" />
+          <ReportLink to="/console?tab=activity" label="See all events" json="/api/levly/books" />
         </div>
         {t && (
           <MetricList
@@ -52,7 +53,7 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
               { label: "Books", value: String(t.books), href: mHref("books"), on: metric === "books" },
               { label: "Live sales", value: String(t.liveSales), href: mHref("live"), on: metric === "live" },
               { label: "Refunded to buyers", value: amount(t.refunds), href: mHref("refunds"), on: metric === "refunds" },
-              { label: "Finder fees paid", value: amount(t.finderFees), href: mHref("fees"), on: metric === "fees" },
+              { label: "Finder fees accrued / paid", value: `${amount(t.finderAccrued)} / ${amount(t.finderFees)}`, href: mHref("fees"), on: metric === "fees" },
               { label: "Released to sellers", value: amount(t.released), href: mHref("released"), on: metric === "released" },
             ]}
           />
@@ -60,7 +61,7 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
       </div>
 
       <SectionHead
-        title={tab === "activity" ? "Events" : "Books"}
+        title={view ? view.title : metric === "live" || tab === "live" ? "Books with live sales" : "Books"}
         active={tab}
         tabs={[
           { key: "books", label: "All books", href: tHref("books") },
@@ -75,31 +76,10 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
           <Disconnected meta={data} what="Books and sales" />
         ) : data.books.length === 0 ? (
           <Empty>No Levly events on chain yet. Books appear here after the first quote is recorded.</Empty>
+        ) : view ? (
+          <EventTable feed={feed} names={view.names} q={q} empty={view.empty} />
         ) : rows.length === 0 ? (
           <Empty>{q ? `No book matches "${q}".` : "No book has a live sale right now."}</Empty>
-        ) : tab === "activity" ? (
-          <div className="cs-table-wrap">
-            <table className="cs-table">
-              <thead>
-                <tr>
-                  <th>Last event</th>
-                  <th>Transaction</th>
-                  <th>Book</th>
-                  <th>Seller</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...rows].sort((a, b) => Number.parseFloat(b.lastActivity ?? "0") - Number.parseFloat(a.lastActivity ?? "0")).map((b) => (
-                  <tr key={b.bookId}>
-                    <td>{time(b.lastActivity)}</td>
-                    <td><Tx hash={b.lastTx} /></td>
-                    <td><Link className="cs-link cs-mono" href={`/console/books/${b.bookId}?tab=events`} title={b.bookId}>{short(b.bookId, 10, 6)}</Link></td>
-                    <td><Addr addr={b.seller} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         ) : (
           <div className="cs-table-wrap">
             <table className="cs-table">
@@ -137,5 +117,58 @@ export default async function ConsoleHome({ searchParams }: { searchParams: Prom
         )}
       </Board>
     </>
+  );
+}
+
+const EVENT_VIEWS = {
+  refunds: { title: "Refunds", names: ["Refunded"], empty: "No refund has been paid yet." },
+  fees: { title: "Finder fees", names: ["FinderAccrued", "FinderPaid"], empty: "No finder fee has accrued yet." },
+  released: { title: "Releases", names: ["Released"], empty: "No sale has been released yet." },
+  activity: { title: "Events", names: null, empty: "No events yet." },
+} as const;
+
+const AMOUNT_FIELDS = new Set(["price", "amount", "floor"]);
+const ADDRESS_FIELDS = new Set(["seller", "buyer", "finder", "account"]);
+const TIME_FIELDS = new Set(["paidAt", "releaseAt", "issuedAt", "expiresAt", "at"]);
+
+/** Decoded Levly events, newest first, optionally restricted to some event names. */
+function EventTable({ feed, names, q, empty }: { feed: FeedJson; names: readonly string[] | null; q: string; empty: string }) {
+  if (!feed.status.connected) return <Disconnected meta={feed} what="Events" />;
+  const list = feed.events.filter((e) => !names || names.includes(e.name)).filter((e) => matches(q, e.name, e.txHash, e.bookId, ...e.fields.map((f) => f[1])));
+  if (list.length === 0) return <Empty>{q ? `No event matches "${q}".` : empty}</Empty>;
+  return (
+    <div className="cs-table-wrap">
+      <table className="cs-table" data-testid="event-table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Event</th>
+            <th>Details</th>
+            <th>Book</th>
+            <th>Transaction</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((e, i) => (
+            <tr key={`${e.txHash}-${i}`}>
+              <td>{time(e.timestamp)}</td>
+              <td><b>{e.name}</b></td>
+              <td className="cs-cell-wrap">
+                <span className="cs-event-fields">
+                  {e.fields.map(([k, v]) => (
+                    <span key={k} className="cs-field">
+                      <span className="cs-k">{k}</span>
+                      {AMOUNT_FIELDS.has(k) ? <b className="cs-mono">{amount(v)}</b> : ADDRESS_FIELDS.has(k) ? <Addr addr={v} /> : TIME_FIELDS.has(k) ? <span className="cs-mono">{time(v)}</span> : <span className="cs-mono">{v.length > 24 ? short(v, 8, 6) : v}</span>}
+                    </span>
+                  ))}
+                </span>
+              </td>
+              <td>{e.bookId ? <Link className="cs-link cs-mono" href={`/console/books/${e.bookId}`} title={e.bookId}>{short(e.bookId, 8, 4)}</Link> : <span className="cs-muted">n/a</span>}</td>
+              <td><Tx hash={e.txHash} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
