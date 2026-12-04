@@ -10,7 +10,17 @@ export const DEPLOYMENT_FILE = "frontend/lib/levly/deployment.json";
 
 export type Status = { connected: boolean; missing: string[]; error?: string };
 
-async function readDeployment(): Promise<Deployment | null> {
+// The deployment file only changes on redeploy; one read per process (retried after a failure).
+let deploymentRead: Promise<Deployment | null> | null = null;
+function readDeployment(): Promise<Deployment | null> {
+  if (!deploymentRead) {
+    deploymentRead = readDeploymentFile();
+    deploymentRead.catch(() => (deploymentRead = null));
+  }
+  return deploymentRead;
+}
+
+async function readDeploymentFile(): Promise<Deployment | null> {
   // process.cwd() is frontend/ under `next start`; the second path covers a server started from the repo root.
   const reads = [
     () => readFile(path.join(process.cwd(), "lib", "levly", "deployment.json"), "utf8"),
@@ -49,8 +59,18 @@ export async function hederaConfig(): Promise<{ status: Status; cfg: HederaConfi
   const mirrorUrl = env("MIRROR_URL");
   const missing = [!deployment && DEPLOYMENT_FILE, !rpc && "HEDERA_RPC_URL", !mirrorUrl && "MIRROR_URL"].filter(Boolean) as string[];
   if (!deployment || !rpc || !mirrorUrl) return { status: { connected: false, missing }, cfg: null };
-  const client = createPublicClient({ transport: http(rpc, { timeout: 15_000, retryCount: 1 }) }) as PublicClient;
+  const client = hederaClient(rpc);
   return { status: { connected: true, missing: [] }, cfg: { deployment, client, mirrorUrl } };
+}
+
+const clients = new Map<string, PublicClient>();
+function hederaClient(rpc: string): PublicClient {
+  let c = clients.get(rpc);
+  if (!c) {
+    c = createPublicClient({ transport: http(rpc, { timeout: 15_000, retryCount: 1 }) }) as PublicClient;
+    clients.set(rpc, c);
+  }
+  return c;
 }
 
 export type Agent = { name: string; address: Address };
@@ -75,8 +95,10 @@ export function ensSellers(): string[] {
   return (env("ENS_SELLERS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
 
+let sepolia_: { rpc: string; client: PublicClient } | null = null;
 export function sepoliaClient(): PublicClient | null {
   const rpc = env("SEPOLIA_RPC_URL");
   if (!rpc) return null;
-  return createPublicClient({ chain: sepolia, transport: http(rpc, { timeout: 15_000, retryCount: 1 }) }) as PublicClient;
+  if (sepolia_?.rpc !== rpc) sepolia_ = { rpc, client: createPublicClient({ chain: sepolia, transport: http(rpc, { timeout: 15_000, retryCount: 1 }) }) as PublicClient };
+  return sepolia_.client;
 }

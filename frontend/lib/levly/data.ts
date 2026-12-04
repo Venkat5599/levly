@@ -1,6 +1,8 @@
 // Loaders behind the /api/levly route handlers (the console pages call the same loaders).
 // Every value comes from the Hedera mirror node, Levly views on chain 296, or ENS on Sepolia,
-// read through levly-sdk. Results are memoized for 10 seconds.
+// read through levly-sdk. Results are memoized for 10 seconds in process memory, and each loader
+// is wrapped in React cache() so one server render never asks for the same read twice.
+import { cache } from "react";
 import { type Address, type Hex, isHex } from "viem";
 import { type Deployment, getRecordChanges, levlyAbi, productName, readBook, resolveProduct, resolveSeller, toSale } from "levly-sdk";
 import { consoleAgents, ensSellers, hederaConfig, type HederaConfig, sepoliaClient } from "./config";
@@ -47,7 +49,7 @@ async function deliverableOf(cfg: HederaConfig, jobId: bigint): Promise<string |
 
 // ---------------------------------------------------------------- /api/levly/books
 
-export function loadBooks(): Promise<BooksJson> {
+export const loadBooks = cache(function loadBooks(): Promise<BooksJson> {
   return cached("books", async () => {
     const { status, cfg } = await hederaConfig();
     if (!cfg) return { ...meta(status, null), totals: null, books: [] };
@@ -71,10 +73,12 @@ export function loadBooks(): Promise<BooksJson> {
       }
       const books: BookRow[] = await Promise.all(
         [...byBook.entries()].map(async ([bookId, r]) => {
-          const book = await readBook(cfg.client, d.levly, bookId as Hex);
+          const [book, deliverable] = await Promise.all([
+            readBook(cfg.client, d.levly, bookId as Hex),
+            r.jobId != null ? cached(`deliverable:${r.jobId}`, () => deliverableOf(cfg, r.jobId!)) : Promise.resolve(null),
+          ]);
           const live = book.sales.filter(isLive);
           const lowest = live.length ? live.reduce((m, x) => (x.floor < m ? x.floor : m), live[0]!.floor) : null;
-          const deliverable = r.jobId != null ? await deliverableOf(cfg, r.jobId) : null;
           return { bookId, seller: r.seller, deliverable, liveSales: live.length, lowestFloor: lowest?.toString() ?? null, lastActivity: r.last.timestamp, lastTx: r.last.txHash };
         }),
       );
@@ -85,7 +89,7 @@ export function loadBooks(): Promise<BooksJson> {
       return { ...meta({ connected: false, missing: [], error: errMsg(e) }, d), totals: null, books: [] };
     }
   });
-}
+});
 
 // ---------------------------------------------------------------- /api/levly/books/[bookId]
 
@@ -103,7 +107,7 @@ function eventJson(e: ConsoleEvent): EventJson {
   return { name: e.name, txHash: e.txHash, timestamp: e.timestamp, fields };
 }
 
-export function loadBook(bookId: string): Promise<BookJson> {
+export const loadBook = cache(function loadBook(bookId: string): Promise<BookJson> {
   const id = bookId.toLowerCase();
   return cached(`book:${id}`, async () => {
     const empty = { bookId: id, seller: null, deliverable: null, sales: [], points: [], events: [] };
@@ -114,14 +118,16 @@ export function loadBook(bookId: string): Promise<BookJson> {
     try {
       const { events: all } = await events(cfg);
       const evs = all.filter((e) => bookOf(e) === id);
-      const book = await readBook(cfg.client, d.levly, id as Hex);
-      const liveIds = new Set(book.sales.map((x) => x.jobId.toString()));
       const jobIds = [...new Set(evs.filter((e) => e.name === "SaleOpened").map((e) => s(e.args.jobId)))];
-      const sales: SaleJson[] = await Promise.all(
+      const bookP = readBook(cfg.client, d.levly, id as Hex);
+      const salesP: Promise<SaleJson[]> = Promise.all(
         jobIds.map(async (j) => {
-          const raw = await cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "saleOf", args: [BigInt(j)] });
+          const [raw, accRaw] = await Promise.all([
+            cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "saleOf", args: [BigInt(j)] }),
+            cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "accrualsOf", args: [BigInt(j)] }),
+          ]);
           const x = toSale(raw);
-          const acc = (await cfg.client.readContract({ address: d.levly, abi: levlyAbi, functionName: "accrualsOf", args: [BigInt(j)] })) as readonly { finder: string; amount: bigint }[];
+          const acc = accRaw as readonly { finder: string; amount: bigint }[];
           return {
             accrued: acc.reduce((n, a) => n + a.amount, 0n).toString(),
             finders: acc.map((a) => ({ finder: a.finder, amount: a.amount.toString() })),
@@ -134,13 +140,19 @@ export function loadBook(bookId: string): Promise<BookJson> {
             status: x.status,
             paidAt: x.paidAt.toString(),
             releaseAt: x.releaseAt.toString(),
-            live: liveIds.has(j),
+            live: false,
           };
         }),
       );
+      const [book, sales, deliverable] = await Promise.all([
+        bookP,
+        salesP,
+        jobIds[0] ? cached(`deliverable:${jobIds[0]}`, () => deliverableOf(cfg, BigInt(jobIds[0]!))) : Promise.resolve(null),
+      ]);
+      const liveIds = new Set(book.sales.map((x) => x.jobId.toString()));
+      for (const x of sales) x.live = liveIds.has(x.jobId);
       sales.sort((a, b) => Number(b.paidAt) - Number(a.paidAt));
       const seller = s(evs.find((e) => e.name === "QuoteRecorded")?.args.seller) || null;
-      const deliverable = jobIds[0] ? await deliverableOf(cfg, BigInt(jobIds[0])) : null;
       const points = book.points.map((p) => ({
         price: p.price.toString(),
         validFrom: p.validFrom.toString(),
@@ -153,14 +165,14 @@ export function loadBook(bookId: string): Promise<BookJson> {
       return { ...meta({ connected: false, missing: [], error: errMsg(e) }, d), ...empty };
     }
   });
-}
+});
 
 // ---------------------------------------------------------------- event feed (overview tables)
 
 export type FeedJson = Meta & { events: (EventJson & { bookId: string | null })[] };
 
 /** Every Levly event, newest first, with decoded names and fields. */
-export function loadFeed(): Promise<FeedJson> {
+export const loadFeed = cache(function loadFeed(): Promise<FeedJson> {
   return cached("feed", async () => {
     const { status, cfg } = await hederaConfig();
     if (!cfg) return { ...meta(status, null), events: [] };
@@ -174,11 +186,11 @@ export function loadFeed(): Promise<FeedJson> {
       return { ...meta({ connected: false, missing: [], error: errMsg(e) }, cfg.deployment), events: [] };
     }
   });
-}
+});
 
 // ---------------------------------------------------------------- /api/levly/agents
 
-export function loadAgents(): Promise<AgentsJson> {
+export const loadAgents = cache(function loadAgents(): Promise<AgentsJson> {
   return cached("agents", async () => {
     const { status, cfg } = await hederaConfig();
     const { agents, invalid } = consoleAgents();
@@ -216,7 +228,7 @@ export function loadAgents(): Promise<AgentsJson> {
       return { ...meta({ connected: false, missing: [], error: errMsg(e) }, d), gateway, agents: [], invalid };
     }
   });
-}
+});
 
 // ---------------------------------------------------------------- /api/levly/ens
 
@@ -234,15 +246,15 @@ function contextProducts(context: string | null): string[] {
 async function endpointProducts(endpoint: string): Promise<{ labels: string[]; error?: string }> {
   try {
     const res = await fetch(`${endpoint.replace(/\/+$/, "")}/products`, { signal: AbortSignal.timeout(10_000), cache: "no-store" });
-    if (!res.ok) return { labels: [], error: `GET /products returned ${res.status}` };
+    if (!res.ok) return { labels: [], error: `the seller endpoint product list returned ${res.status}` };
     const j = (await res.json()) as { products?: { product?: unknown }[] };
     return { labels: (j.products ?? []).map((p) => p.product).filter((x): x is string => typeof x === "string" && /^[a-z0-9-]+$/i.test(x)) };
   } catch (e) {
-    return { labels: [], error: `GET /products failed: ${errMsg(e)}` };
+    return { labels: [], error: `the seller endpoint product list failed: ${errMsg(e)}` };
   }
 }
 
-export function loadEns(): Promise<EnsJson> {
+export const loadEns = cache(function loadEns(): Promise<EnsJson> {
   return cached("ens", async () => {
     const client = sepoliaClient();
     const names = ensSellers();
@@ -256,7 +268,7 @@ export function loadEns(): Promise<EnsJson> {
       names.map(async (name) => {
         try {
           const r = await resolveSeller(client, name, { strict: false });
-          const fromEndpoint = r.endpoint ? await endpointProducts(r.endpoint) : { labels: [], error: "agent-endpoint[web] is missing" };
+          const fromEndpoint = r.endpoint ? await endpointProducts(r.endpoint) : { labels: [], error: "the seller has no agent endpoint in ENS" };
           const labels = [...new Set([...contextProducts(r.context), ...fromEndpoint.labels])];
           const products = await Promise.all(
             labels.map(async (label) => {
@@ -307,7 +319,7 @@ export function loadEns(): Promise<EnsJson> {
     );
     return { ...meta({ connected: true, missing: [] }, d), window, sellers };
   });
-}
+});
 
 // ---------------------------------------------------------------- /api/levly/purchases
 

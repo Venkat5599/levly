@@ -2,6 +2,7 @@
 // addr(2147483944) Levly, agent-endpoint[web]) and the seller's /products list, with each
 // product's levly.deliverable read from ENS. The proxy routes only forward to endpoints read
 // from ENS here.
+import { cache } from "react";
 import { getAddress, type Address, type Hex } from "viem";
 import { type Deployment, productName, resolveProduct, resolveSeller } from "levly-sdk";
 import { ensSellers, hederaConfig, sepoliaClient } from "./config";
@@ -87,12 +88,12 @@ export function deploymentView(d: Deployment): NonNullable<MarketJson["deploymen
 }
 
 /** Deployment addresses and parameters for client components, or null when not configured. */
-export async function loadDeploymentView(): Promise<MarketJson["deployment"]> {
+export const loadDeploymentView = cache(async function loadDeploymentView(): Promise<MarketJson["deployment"]> {
   const { cfg } = await hederaConfig();
   return cfg ? deploymentView(cfg.deployment) : null;
-}
+});
 
-export function loadMarket(name: string): Promise<MarketJson> {
+export const loadMarket = cache(function loadMarket(name: string): Promise<MarketJson> {
   return cached(`market:${name.toLowerCase()}`, async () => {
     const { cfg, status } = await hederaConfig();
     const d = cfg?.deployment ?? null;
@@ -131,7 +132,7 @@ export function loadMarket(name: string): Promise<MarketJson> {
     }
     return { sellers, seller, deployment, missing };
   });
-}
+});
 
 /** Forwards a request to the seller endpoint from ENS and relays status and body. */
 export async function forward(name: string, path: string, init: RequestInit & { timeoutMs?: number }): Promise<Response> {
