@@ -83,7 +83,10 @@ export function createHcsListener(o: StartHcsOptions & { mirrorUrl: string; netw
     if (o.shops && o.keySecret) {
       const secret = o.keySecret;
       for (const s of o.shops.store.all()) {
-        const h = hcsOf(s);
+        // Shops registered by the shop runner carry it in the record; shops registered later
+        // with register-existing.ts are in the agents file.
+        const f = new AgentsFileStore(agentsFile.path).byAddress(s.agent.address);
+        const h = hcsOf(s) ?? (f?.accountId && f.inboundTopicId ? { accountId: f.accountId, inboundTopicId: f.inboundTopicId } : undefined);
         const handler = o.shops.shopHandler(s.label);
         if (!h?.accountId || !h.inboundTopicId || !SERVING.includes(s.status) || !handler) continue;
         out.push({
