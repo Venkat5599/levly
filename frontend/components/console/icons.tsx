@@ -9,16 +9,6 @@ function Svg({ size = 18, className, children }: P & { children: React.ReactNode
   );
 }
 
-/** Monochrome Levly mark: two stacked level bars. */
-export function Mark({ size = 20, className }: P) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <rect x="4" y="7.5" width="16" height="3" rx="1.5" fill="currentColor" />
-      <rect x="4" y="13.5" width="16" height="3" rx="1.5" fill="currentColor" fillOpacity=".62" />
-    </svg>
-  );
-}
-
 export const IconHome = (p: P) => <Svg {...p}><path d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5.5h-5V20h-4a1 1 0 0 1-1-1z" /></Svg>;
 export const IconUsers = (p: P) => <Svg {...p}><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.2A5.5 5.5 0 0 1 20.5 19" /></Svg>;
 export const IconGlobe = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5z" /></Svg>;
