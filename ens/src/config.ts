@@ -37,6 +37,18 @@ export const SEPOLIA_ENS = {
   universalResolver: sepolia.contracts.ensUniversalResolver.address,
 } as const satisfies Record<string, Address>;
 
+/**
+ * ERC-8004 registries on Ethereum Sepolia (erc-8004/erc-8004-contracts README, vanity CREATE2
+ * addresses shared by every testnet). The IdentityRegistry is an ERC1967 proxy; on Sepolia its
+ * implementation is 0x7274e874CA62410a93Bd8bf61c69d8045E399c02 (getVersion() "2.0.0", EIP-712
+ * domain "ERC8004IdentityRegistry" version "1"); `bun run verify-abi` checks the selectors.
+ */
+export const SEPOLIA_ERC8004 = {
+  chainId: 11155111,
+  identityRegistry: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  reputationRegistry: "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+} as const;
+
 export const DEFAULT_SEPOLIA_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 export const ONE_YEAR = 31_536_000n;
 export const MAX_UINT64 = (1n << 64n) - 1n;

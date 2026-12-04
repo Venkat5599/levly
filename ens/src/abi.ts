@@ -36,6 +36,11 @@ export const ensErrorsAbi = parseAbi([
   "error ERC20InsufficientAllowance(address spender, uint256 allowance, uint256 needed)",
   "error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)",
   "error SafeERC20FailedOperation(address token)",
+  "error ERC1155MissingApprovalForAll(address operator, address owner)",
+  "error ERC1155InvalidReceiver(address receiver)",
+  "error TransferDisallowed(uint256 tokenId, address from)",
+  "error TransferUnsafeUntilRegistryIsEmancipated()",
+  "error TransferUnsafeWithMultipleAssignees(uint256 tokenId, address from)",
 ]);
 
 /** ETHRegistrar (contracts/src/registrar/ETHRegistrar.sol). */
@@ -68,6 +73,12 @@ export const registryAbi = [
     "function getExpiry(uint256 anyId) view returns (uint64)",
     "function getParent() view returns (address parent, string label)",
     "function initialize((address account, uint256 roleBitmap)[] grants)",
+    "function getTokenId(uint256 anyId) view returns (uint256)",
+    "function roles(uint256 anyId, address account) view returns (uint256)",
+    "function hasRoles(uint256 anyId, uint256 roleBitmap, address account) view returns (bool)",
+    "function unsafeTransfer(address to, uint256 tokenId, bytes data)",
+    "function unregister(uint256 anyId)",
+    "function isEmancipated() view returns (bool)",
   ]),
   ...ensErrorsAbi,
 ] as const;
@@ -89,9 +100,36 @@ export const resolverAbi = [
     "function grantSetterRoles(bytes setter, address account) returns (bool)",
     "function hasRoles(uint256 resource, uint256 roleBitmap, address account) view returns (bool)",
     "function getRecordId(bytes32 node) view returns (uint256)",
+    "function roles(uint256 resource, address account) view returns (uint256)",
+    "function grantRootRoles(uint256 roleBitmap, address account) returns (bool)",
+    "function revokeRootRoles(uint256 roleBitmap, address account) returns (bool)",
+    "function revokeRoles(uint256 resource, uint256 roleBitmap, address account) returns (bool)",
   ]),
   ...ensErrorsAbi,
 ] as const;
+
+/**
+ * ERC-8004 IdentityRegistry (erc-8004-contracts IdentityRegistryUpgradeable.sol, version 2.0.0):
+ * an ERC-721 whose token id is the agentId and whose tokenURI is the agentURI. `register`
+ * mints to msg.sender; a transfer clears the verified `agentWallet`.
+ */
+export const identityRegistryAbi = parseAbi([
+  "function register(string agentURI) returns (uint256 agentId)",
+  "function setAgentURI(uint256 agentId, string newURI)",
+  "function setAgentWallet(uint256 agentId, address newWallet, uint256 deadline, bytes signature)",
+  "function getAgentWallet(uint256 agentId) view returns (address)",
+  "function getMetadata(uint256 agentId, string metadataKey) view returns (bytes)",
+  "function ownerOf(uint256 tokenId) view returns (address)",
+  "function tokenURI(uint256 tokenId) view returns (string)",
+  "function safeTransferFrom(address from, address to, uint256 tokenId)",
+  "function isAuthorizedOrOwner(address spender, uint256 agentId) view returns (bool)",
+  "function getVersion() pure returns (string)",
+  "event Registered(uint256 indexed agentId, string agentURI, address indexed owner)",
+  "error ERC721NonexistentToken(uint256 tokenId)",
+  "error ERC721IncorrectOwner(address sender, uint256 tokenId, address owner)",
+  "error ERC721InsufficientApproval(address operator, uint256 tokenId)",
+  "error ERC721InvalidReceiver(address receiver)",
+]);
 
 /** Sepolia MockUSDC accepted by the rent price oracle: open mint, 6 decimals. */
 export const erc20Abi = [

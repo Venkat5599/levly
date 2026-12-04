@@ -4,16 +4,22 @@
 //
 //   bun --env-file=../.env verify-abi.ts
 
-import { type Abi, type Address, toEventSelector, toFunctionSelector } from "viem";
+import { type Abi, type Address, getAddress, toEventSelector, toFunctionSelector } from "viem";
 import { linkedEvent, textUpdatedEvent } from "levly-sdk";
-import { erc20Abi, ethRegistrarAbi, registryAbi, resolverAbi, verifiableFactoryAbi } from "./src/abi";
-import { SEPOLIA_ENS, publicClient } from "./src/config";
+import { erc20Abi, ethRegistrarAbi, identityRegistryAbi, registryAbi, resolverAbi, verifiableFactoryAbi } from "./src/abi";
+import { SEPOLIA_ENS, SEPOLIA_ERC8004, publicClient } from "./src/config";
 
 const client = publicClient();
 const fns = (abi: Abi, only?: string[]) =>
   abi.filter((x): x is Extract<Abi[number], { type: "function" }> => x.type === "function" && (!only || only.includes(x.name)));
 
+// ERC1967 implementation slot of the ERC-8004 IdentityRegistry proxy.
+const implSlot = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+const identityImpl = getAddress(`0x${((await client.getStorageAt({ address: SEPOLIA_ERC8004.identityRegistry, slot: implSlot })) ?? "0x").slice(-40)}`);
+console.log(`ERC-8004 IdentityRegistry ${SEPOLIA_ERC8004.identityRegistry} -> implementation ${identityImpl}`);
+
 const targets: { label: string; address: Address; abi: Abi; only?: string[] }[] = [
+  { label: "ERC-8004 IdentityRegistry implementation", address: identityImpl, abi: identityRegistryAbi as Abi },
   { label: "ETHRegistrar", address: SEPOLIA_ENS.ethRegistrar, abi: ethRegistrarAbi as Abi },
   { label: "ETHRegistry", address: SEPOLIA_ENS.ethRegistry, abi: registryAbi as Abi, only: ["setSubregistry", "getSubregistry", "getResolver", "getOwner", "getExpiry"] },
   { label: "UserRegistry implementation", address: SEPOLIA_ENS.userRegistryImpl, abi: registryAbi as Abi },
@@ -28,7 +34,8 @@ for (const t of targets) {
   console.log(`\n${t.label} ${t.address} (${(code.length - 2) / 2} bytes)`);
   for (const f of fns(t.abi, t.only)) {
     const sel = toFunctionSelector(f);
-    const ok = code.includes(sel.slice(2));
+    // solc pushes selectors with leading zero bytes as shorter PUSH operands (e.g. 0x00339509 as PUSH3 0x339509)
+    const ok = code.includes(sel.slice(2)) || (sel.startsWith("0x00") && code.includes(`62${sel.slice(4)}`));
     if (!ok) failures++;
     console.log(`   ${ok ? "ok     " : "MISSING"} ${sel} ${f.name}(${f.inputs.map((i) => i.type).join(",")})`);
   }
