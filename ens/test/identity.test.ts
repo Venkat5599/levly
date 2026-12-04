@@ -122,7 +122,14 @@ describe("live Sepolia dry run (eth_simulateV1, nothing sent)", () => {
       const agent = (await client.getEnsAddress({ name }))!;
       const endpoint = (await client.getEnsText({ name, key: "agent-endpoint[web]" }))!;
       const ownerWallet = getAddress((await client.getEnsText({ name, key: "levly.owner" }))!);
-      const plan = await planShopIdentity({ client, ensOwner, parentLabel: "levly", label: "archnotes", ownerWallet, agent, erc8004: { agentUri: agentCardUrl(endpoint) } });
+      let plan: Awaited<ReturnType<typeof planShopIdentity>>;
+      try {
+        plan = await planShopIdentity({ client, ensOwner, parentLabel: "levly", label: "archnotes", ownerWallet, agent, erc8004: { agentUri: agentCardUrl(endpoint) } });
+      } catch (e) {
+        // After the handover Levly's key holds no record roles, and the planner says so.
+        if (/no longer holds setText/.test((e as Error).message)) return; // already migrated
+        throw e;
+      }
       if (plan.info.handover === "yes" && BigInt(plan.info.levlyKeyRootRolesOnResolver!) === 0n) return; // already migrated
       const r = await simulatePlan(client, plan.steps);
       expect(r.failures).toEqual([]);
