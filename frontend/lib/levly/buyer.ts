@@ -84,6 +84,25 @@ export async function buyerTurn(s: BuyerTurnInput): Promise<BuyerMove> {
     move = check(parseJsonReply(await chat(retry)));
   }
   const budget = parseUnits(s.budget, 6);
+  // The model sometimes states the budget anyway ("I can go up to 6"), which is exactly the leak
+  // Levly exists to blunt. Ask once for a rewrite; if it still leaks, send a neutral counter.
+  if (revealsBudget(move.message, s.budget)) {
+    try {
+      const fix: ChatMessage[] = [...messages, { role: "assistant", content: JSON.stringify(move) }, { role: "user", content: "Your message reveals your maximum budget. Rewrite it without stating or hinting at any maximum, limit or budget figure. Answer with the JSON object only." }];
+      move = { ...check(parseJsonReply(await chat(fix))), accept: move.accept };
+    } catch {
+      /* fall through to the neutral line */
+    }
+    if (revealsBudget(move.message, s.budget)) move = { message: "That is more than this is worth to us. Can you do better on the price?", accept: move.accept };
+  }
   const ok = move.accept && s.offer !== null && parseUnits(s.offer, 6) <= budget;
   return { message: move.message, accept: ok };
+}
+
+/** True when the text talks about a budget, maximum or limit next to a number. Offering a price
+ *  is fine; saying it is the ceiling is the leak. */
+export function revealsBudget(text: string, _budget: string): boolean {
+  const t = text.toLowerCase();
+  const hasNumber = /\d/.test(t);
+  return hasNumber && /\b(budget|max(imum)?|up to|at most|limit|ceiling|can go|stretch|afford|approved|authori[sz]ed)\b/.test(t);
 }
