@@ -196,7 +196,8 @@ export class Watcher {
 
   /** Records a ReleaseScheduled outcome (from our receipt or from the event stream). */
   private noteSchedule(bookId: Hex, at: bigint, responseCode: bigint, hash: Hex | undefined, fromStream: boolean): void {
-    const ok = responseCode === HSS_SUCCESS;
+    // 210 IDENTICAL_SCHEDULE_ALREADY_CREATED: the network already holds this exact schedule.
+    const ok = responseCode === HSS_SUCCESS || responseCode === 210n;
     if (ok) this.scheduledFor(bookId).add(at);
     const known = this.schedules.find((r) => r.bookId.toLowerCase() === bookId.toLowerCase() && r.at === at.toString() && (!hash || !r.hash || r.hash === hash));
     if (known) {
