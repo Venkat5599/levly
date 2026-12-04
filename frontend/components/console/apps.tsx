@@ -8,7 +8,7 @@ import { BuyFlow, type Dep, type Seller } from "./buy";
 import { ProveFlow } from "./prove";
 import { WalletHint } from "./wallet";
 
-type Props = { market: MarketJson; seller: Seller; dep: Dep };
+type Props = { market: MarketJson; seller: Seller; dep: Dep; initialProduct?: string | null };
 
 function ProductPicker({ market, value, onChange }: { market: MarketJson; value: string; onChange: (v: string) => void }) {
   const products = market.seller?.products ?? [];
@@ -28,20 +28,23 @@ function ProductPicker({ market, value, onChange }: { market: MarketJson; value:
   );
 }
 
-export function BuyApp({ market, seller, dep }: Props) {
+const firstLabel = (products: { label: string }[], wanted?: string | null) =>
+  (wanted && products.some((p) => p.label === wanted) ? wanted : products[0]?.label) ?? "";
+
+export function BuyApp({ market, seller, dep, initialProduct }: Props) {
   const products = market.seller?.products ?? [];
-  const [label, setLabel] = useState(products[0]?.label ?? "");
+  const [label, setLabel] = useState(() => firstLabel(products, initialProduct));
   const product = products.find((p) => p.label === label) ?? null;
   return (
     <>
       <WalletHint />
       <h2 className="cs-section-title cs-gap">Product</h2>
-      {products.length === 0 ? <p className="cs-muted">The seller lists no products.</p> : <ProductPicker market={market} value={label} onChange={setLabel} />}
+      {products.length === 0 ? <p className="cs-muted">This shop lists no products.</p> : <ProductPicker market={market} value={label} onChange={setLabel} />}
       {product && product.deliverable && product.deliverableMatches ? (
         <>
           <h2 className="cs-section-title cs-gap">Buy</h2>
           <div className="cs-board cs-board-flow">
-            <BuyFlow key={product.label} slot="buy" seller={seller} dep={dep} product={product} suggestions={["Hi, what is your best price for this report?", "Can you do 6?", "I accept that price."]} />
+            <BuyFlow key={product.label} slot="buy" seller={seller} dep={dep} product={product} suggestions={[`Hi, what is your best price for ${product.title}?`, "Can you go lower?", "I accept that price."]} />
           </div>
         </>
       ) : product ? (
@@ -60,9 +63,9 @@ export function BuyApp({ market, seller, dep }: Props) {
   );
 }
 
-export function ProveApp({ market, seller, dep }: Props) {
+export function ProveApp({ market, seller, dep, initialProduct }: Props) {
   const products = market.seller?.products ?? [];
-  const [label, setLabel] = useState(products[0]?.label ?? "");
+  const [label, setLabel] = useState(() => firstLabel(products, initialProduct));
   const product = products.find((p) => p.label === label) ?? null;
   return (
     <>
@@ -71,7 +74,7 @@ export function ProveApp({ market, seller, dep }: Props) {
       {product && product.deliverable && product.deliverableMatches ? (
         <ProveFlow key={product.label} seller={seller} dep={dep} product={product} />
       ) : (
-        <p className="cs-error">No product with a verified ENS deliverable is available from this seller.</p>
+        <p className="cs-error">No product with a verified ENS fingerprint is available from this shop.</p>
       )}
     </>
   );

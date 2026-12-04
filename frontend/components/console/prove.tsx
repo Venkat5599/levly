@@ -114,11 +114,11 @@ export function ProveFlow({ seller, dep, product }: { seller: Seller; dep: Dep; 
         <div className="cs-prove-head">
           <span className="cs-step-num">1</span>
           <div>
-            <h3 className="cs-h3">Buy the report at a higher negotiated price</h3>
+            <h3 className="cs-h3">Buy the product at a higher negotiated price</h3>
             <p className="cs-note">Run the full purchase and settle it, so the sale is Completed and a later refund is paid at once. Ask for a price above the seller&apos;s floor.</p>
           </div>
         </div>
-        <BuyFlow slot="prove-a" seller={seller} dep={dep} product={product} suggestions={["I need this today and will pay your list price. Please send a signed quote.", "Can you do 9?"]} onState={onA} />
+        <BuyFlow slot="prove-a" seller={seller} dep={dep} product={product} suggestions={["I need this today and will pay your list price. Please send a signed quote.", "Can you take a little off the list price?"]} onState={onA} />
         <div className="cs-step-actions">
           <label className="cs-muted" htmlFor="manual-job">Or use a sale you already bought, job id</label>
           <input id="manual-job" className="cs-input cs-input-sm" value={manualJob} onChange={(e) => setManualJob(e.target.value.trim())} placeholder={a.jobId ?? "e.g. 4"} inputMode="numeric" />
@@ -138,7 +138,7 @@ export function ProveFlow({ seller, dep, product }: { seller: Seller; dep: Dep; 
           seller={seller}
           dep={dep}
           product={product}
-          suggestions={["Separate request: my budget is tight. What is the lowest price you can sign for me?", "I can pay 3. Can you sign a quote at that price?"]}
+          suggestions={["Separate request: my budget is tight. What is the lowest price you can sign for me?", "Can you sign a quote at your lowest price?"]}
           quoteExtra={eligibility}
           onPosted={(_q, sent) => {
             setProof({ hash: sent.hash, block: sent.receipt.blockNumber, events: sent.events });
