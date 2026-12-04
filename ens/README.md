@@ -12,7 +12,8 @@ each step is simulated, sent, and its transaction hash printed.
 | `bun run register [--dry-run]` | Mint and approve MockUSDC, commit, deploy the owner's PermissionedResolver at its predicted CREATE2 address during the wait, register `levly.eth` for one year. The commit secret is kept in `.state/` so a rerun reuses the commitment. |
 | `bun run seller --seller alpha [--endpoint URL] [--context-file F] [--dry-run]` | Deploy the `levly.eth` UserRegistry and attach it with `setSubregistry`, deploy the seller PermissionedResolver with `addr(60)`, `addr(2147483944)`, `agent-endpoint[web]`, `agent-context`, register `alpha.levly.eth`, grant the runtime key `setText` rights for `agent-context` only, then check every record through the Universal Resolver and check that the runtime key cannot change addresses or `levly.deliverable`. |
 | `bun run product --seller alpha --label report --file F [--dry-run]` | Write `levly.deliverable` = sha256 of `F` on `report.alpha.levly.eth` (a record on the seller resolver) and read it back through the Universal Resolver. Nothing is written when the record already holds the hash. |
-| `bun run verify-abi` | Check every called selector and the TextUpdated/Linked event topics against the deployed Sepolia bytecode. |
+| `bun run verify-abi` | Check every called selector and the TextUpdated/Linked event topics against the deployed Sepolia bytecode, including the ERC-8004 IdentityRegistry implementation behind its proxy. |
+| `bun run migrate-identity [--shop alpha] [--agent-id archnotes=N] [--send]` | Make existing shops owner-rooted (see below). Dry run by default; `--send` executes. Idempotent; the agentId of a registration is kept in `.state/identity-<label>.json`. |
 
 Hosted shops use the same step builders from code: `levly-ens/api` exports
 `createSellerShop` and `publishProduct` (send, reporting every hash through `onSent`),
@@ -23,6 +24,31 @@ listed it. `bun test` includes such a dry run (`test/api.test.ts`; network, noth
 In a dry run, missing prerequisites (an unregistered `levly.eth`, a missing
 seller) are simulated first and marked `[prerequisite]`; missing keys are
 replaced by throwaway random keys.
+
+## Owner-rooted shops (`src/identity.ts`)
+
+`createSellerShop({ ..., ownerWallet, register8004: true })` registers the subname to the owner
+wallet, then hands the shop resolver over and registers the shop in ERC-8004:
+
+1. `IdentityRegistry.register(agentURI)` (agentURI `<endpoint>/.well-known/agent-card.json`); the
+   agentId is read from the `Registered` event.
+2. ENSIP-25 text record `agent-registration[<ERC-7930 registry>][<agentId>]` = `1` on the shop
+   name. On Sepolia the ERC-7930 address is
+   `0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e`.
+3. The agent NFT moves to the owner wallet (`safeTransferFrom`; this clears `agentWallet`).
+4. On the shop resolver the Levly key grants itself `setText(levly.deliverable)` (resource
+   `keccak256("levly.deliverable")`, bitmap `0x10`) and `setAddress(2147483944)` (resource
+   `keccak256(abi.encode(2147483944))`, bitmap `0x1`), grants the owner every root role
+   (`0x1000000000000000000000001111111110000000000000000000000011111111`) and revokes all of its
+   own root roles.
+5. Older shops: the subname token moves to the owner with `UserRegistry.unsafeTransfer`
+   (`safeTransferFrom` is refused while the registry is not emancipated).
+
+After the handover the owner can set any record (addr(60), texts), revoke the agent key's
+`agent-context` grant and the Levly grants, point the name at another resolver, and transfer
+the name and the agent NFT. The Levly key can only write `levly.deliverable` (product names) and
+`addr(2147483944)`. It cannot change addr(60), other texts, the resolver or the owner of the
+name. As the `levly.eth` owner it keeps the parent registry root roles (UNREGISTER among them).
 
 ## Environment
 
