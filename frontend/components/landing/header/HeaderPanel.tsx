@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
 import type { Bind, Kids } from "@/components/landing/bind";
 import { swap } from "@/components/landing/bind";
 import HeaderPanelView from "./HeaderPanelView";
 
 // The desktop Tools dropdown. It is fixed-positioned under the header, so after mount it
-// renders into document.body: the scrolled header is transformed and blurred, which would
-// otherwise turn it into the panel's containing block.
+// renders into its own root on document.body: the scrolled header is transformed and blurred,
+// which would otherwise turn it into the panel's containing block.
 export type PanelProps = {
   open: boolean;
   scrolled: boolean;
@@ -20,8 +20,14 @@ export type PanelProps = {
 };
 
 export default function HeaderPanel(p: Partial<PanelProps>) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const [root, setRoot] = useState<Root | null>(null);
+  useEffect(() => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const r = createRoot(host);
+    setRoot(r);
+    return () => { setTimeout(() => { r.unmount(); host.remove(); }); };
+  }, []);
   const b: Bind = (key, i, base) => {
     if (key === "panel") {
       return {
@@ -41,5 +47,6 @@ export default function HeaderPanel(p: Partial<PanelProps>) {
   };
   const k: Kids = () => undefined;
   const view = <HeaderPanelView b={b} k={k} />;
-  return mounted ? createPortal(view, document.body) : view;
+  useEffect(() => { root?.render(view); });
+  return root ? null : view;
 }
