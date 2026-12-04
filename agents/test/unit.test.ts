@@ -275,3 +275,12 @@ describe("llmOverrides", () => {
     expect(llmOverrides("LLM_MODEL=free/a\nOTHER=x\nLLM_API_KEY=\"k\"\nLLM_EMPTY=\n# LLM_X=y")).toEqual({ LLM_MODEL: "free/a", LLM_API_KEY: "k" });
   });
 });
+
+import { stripSelfTalk } from "../src/seller/policy";
+describe("stripSelfTalk", () => {
+  test("drops sentences where the model names itself, keeps the offer", () => {
+    expect(stripSelfTalk("DeepSeek here, built by DeepSeek. I can meet you at 8 USDC.")).toBe("I can meet you at 8 USDC.");
+    expect(stripSelfTalk("As an AI language model I cannot haggle!")).toBe("Happy to help with that.");
+    expect(stripSelfTalk("I can do 7 for the report.")).toBe("I can do 7 for the report.");
+  });
+});
