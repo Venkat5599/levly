@@ -40,3 +40,5 @@ export const IconFolder = (p: P) => <Svg {...p}><path d="M3.5 7.5a2 2 0 0 1 2-2h
 export const IconFolderOpen = (p: P) => <Svg {...p}><path d="M3.5 17V7.5a2 2 0 0 1 2-2h3.8l2 2h6.2a2 2 0 0 1 2 2v1" /><path d="M3.5 17l2.3-5.6a1.5 1.5 0 0 1 1.4-.9h13.3l-2.6 6.6a1.5 1.5 0 0 1-1.4.9H5a1.5 1.5 0 0 1-1.5-1z" /></Svg>;
 export const IconSidebar = (p: P) => <Svg {...p}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><path d="M9 5v14" /></Svg>;
 export const IconExternal = (p: P) => <Svg {...p}><path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V9a1.5 1.5 0 0 1 1.5-1.5h4" /></Svg>;
+export const IconBag = (p: P) => <Svg {...p}><path d="M5.5 8.5h13l-1 11a1.5 1.5 0 0 1-1.5 1.3H8a1.5 1.5 0 0 1-1.5-1.3z" /><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5" /></Svg>;
+export const IconProof = (p: P) => <Svg {...p}><path d="M12 3.5 19 6.5v5c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9v-5z" /><path d="m9 12 2.2 2.2L15.5 10" /></Svg>;

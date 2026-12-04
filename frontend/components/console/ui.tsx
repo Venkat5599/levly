@@ -67,11 +67,19 @@ export function StatCard({ label, value, unit, chip }: { label: string; value: s
   );
 }
 
-export function ReportLink({ to, label = "See report" }: { to: string; label?: string }) {
+/** Link to the human report for this view, with the raw JSON as a small secondary link. */
+export function ReportLink({ to, label = "See report", json }: { to: string; label?: string; json?: string }) {
   return (
-    <a className="cs-report" href={to} target="_blank" rel="noopener">
-      {label} <IconArrow size={15} />
-    </a>
+    <div className="cs-report-row">
+      <Link className="cs-report" href={to}>
+        {label} <IconArrow size={15} />
+      </Link>
+      {json && (
+        <a className="cs-json-link" href={json} target="_blank" rel="noopener" aria-label="Raw JSON of this view">
+          JSON
+        </a>
+      )}
+    </div>
   );
 }
 

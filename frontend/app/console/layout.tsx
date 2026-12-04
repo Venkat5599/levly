@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Panel, RailNav, SideNav } from "@/components/console/nav";
-import { IconChevron, IconCube, IconExternal, IconFolder, IconFolderOpen, IconGear, IconSearch, IconStack, Mark } from "@/components/console/icons";
+import { IconChevron, IconCube, IconFolder, IconFolderOpen, IconGear, IconSearch, Mark } from "@/components/console/icons";
 import { Addr } from "@/components/console/ui";
 import { loadBooks } from "@/lib/levly/data";
 import { contractUrl, short } from "@/lib/levly/format";
@@ -102,9 +102,6 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
                 <IconCube size={19} />
               </a>
             )}
-            <a className="cs-rail-btn" href="/api/levly/books" target="_blank" rel="noopener" aria-label="Books JSON" title="Books JSON">
-              <IconStack size={19} />
-            </a>
           </nav>
           <span className="cs-vert" aria-hidden="true">LEVLY CONSOLE{d ? ` ${d.chainId}` : ""}</span>
         </div>
@@ -127,9 +124,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
                   {data.status.error && <p className="cs-error">{data.status.error}</p>}
                 </>
               )}
-              <a className="cs-pop-link" href="/api/levly/books" target="_blank" rel="noopener">
-                Raw books JSON <IconExternal size={13} />
-              </a>
+              <Link className="cs-pop-link" href="/console?tab=activity">
+                All Levly events
+              </Link>
             </div>
           </details>
         </div>
