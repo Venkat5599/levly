@@ -288,10 +288,11 @@ export function BuyerAgentApp({ dep, shops, modelReady }: { dep: Dep; shops: Sho
                 <div className="cs-metric"><span>HBAR for gas</span><b>{b ? Number(formatUnits(b.hbar, 18)).toFixed(2) : "reading"}</b></div>
                 <div className="cs-metric"><span>Test USDC</span><b>{b ? fmt6(b.usdc) : "reading"}</b></div>
               </div>
+              {w.hbar !== null && gasWei > 0n && w.hbar <= gasWei && <p className="cs-error" role="alert">Your wallet holds {formatUnits(w.hbar, 18).slice(0, 6)} HBAR. Send less, or add HBAR to your wallet first.</p>}
               <p className="cs-note">The key lives in this tab until you close it. Fund it with a little HBAR for gas and your budget; take back what is left at the end.</p>
               <div className="cs-step-actions">
                 <input className="cs-input cs-input-sm" value={st.gas} onChange={(e) => set((p) => ({ ...p, gas: e.target.value.trim() }))} aria-label="HBAR to send" inputMode="decimal" />
-                <Btn disabled={!w.account || !w.onHedera || gasWei === 0n} busy={fundGas.busy} testId="agent-fund-hbar" onClick={() => void fundGas.run(async () => { const r = await w.sendValue(agent.address, gasWei, fundGas.onHash); void reloadBal(); return r; })}>
+                <Btn disabled={!w.account || !w.onHedera || gasWei === 0n || (w.hbar !== null && w.hbar <= gasWei)} busy={fundGas.busy} testId="agent-fund-hbar" onClick={() => void fundGas.run(async () => { const r = await w.sendValue(agent.address, gasWei, fundGas.onHash); void reloadBal(); return r; })}>
                   Send {st.gas} HBAR for gas
                 </Btn>
                 <Btn disabled={!w.account || !w.onHedera || !budgetOk} busy={fundUsdc.busy} testId="agent-fund-usdc" onClick={() => void fundUsdc.run(async () => { const r = await w.send({ address: dep.token, abi: mockUsdcAbi, functionName: "transfer", args: [agent.address, budget] }, fundUsdc.onHash); void reloadBal(); return r; })}>
