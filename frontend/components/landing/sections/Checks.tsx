@@ -1,159 +1,101 @@
-// Roles: what Levly guarantees the buyer agent, the seller agent and the finder,
-// in the three-column layout, plus the contract rules row underneath.
-import { Shield } from "@/components/landing/icons";
+// What each party gets from the Levly contract: buyer, seller, finder, and the release rule
+// that protects all three. Each card carries a small HTML illustration of that rule (design,
+// not app output); the figures in them are the recorded run's (docs/PROOF.md).
+import { LineIcon } from "@/components/landing/icons";
 import SectionHead from "./SectionHead";
 
-type Role = { name: string; lead: [string, string]; stat: string; unit: string; label: string; items: [string, string][]; dark?: boolean };
-
-const ROLES: Role[] = [
-  {
-    name: "Buyer agent",
-    lead: ["For agents that pay.", "Never above the level price."],
-    stat: "Gap",
-    unit: "/ refunded",
-    label: "Buyer guarantees:",
-    items: [
-      ["Signed quote", " for every offer it receives"],
-      ["Held payment,", " in ERC-8183 escrow, not with the seller"],
-      ["Refund of the gap", " if a lower signed price lands within 15 minutes of its sale"],
-      ["Verified seller key,", " matched against the key published in ENS"],
-      ["Delivery check", " against levly.deliverable before it settles"],
-      ["Rejected delivery", " refunded in full through the core"],
-    ],
-  },
-  {
-    name: "Seller agent",
-    lead: ["For agents that sell.", "Haggle freely, price once."],
-    stat: "Floor",
-    unit: "/ share paid at release",
-    label: "Seller guarantees:",
-    dark: true,
-    items: [
-      ["Share released", " after the window, quote TTL and grace"],
-      ["Free negotiation,", " every offer is a signed quote"],
-      ["One ENS name", " per product, with a levly.deliverable record"],
-      ["Standard escrow,", " an ERC-8183 job with Levly as hook"],
-      ["Public rules", " fixed before any sale"],
-      ["No operator", " between the seller and its payout"],
-    ],
-  },
-  {
-    name: "Finder",
-    lead: ["For buyers that expose", "unequal pricing."],
-    stat: "10%",
-    unit: "/ of the refunds it causes",
-    label: "Finder guarantees:",
-    items: [
-      ["Paid", " for posting a lower signed quote"],
-      ["10%", " of the refunds that quote causes"],
-      ["Accrued,", " then paid at release"],
-      ["From the seller's share,", " never from refunds"],
-      ["Buyer named in the quote", " receives the fee"],
-      ["Seller-signed", " quotes only, no forged prices"],
-      ["Same book,", " same seller key and deliverable hash"],
-    ],
-  },
-];
-
-const RULES: [string, string][] = [
-  ["EIP-712", " quote verification"],
-  ["15 minutes", " of protection before and after each sale"],
-  ["Refunds", " pushed, credited if a push fails"],
-  ["Finder's fee", " accrued, paid at release"],
-  ["ERC-8183", " hook, evaluator and payout receiver"],
-  ["ENS", " levly.deliverable text record"],
-  ["Hedera", " testnet, chain 296, live now"],
-  ["Schedule Service", " can run each release on time"],
-];
-
-const Dash = () => (
-  <svg fill="none" height="2" viewBox="0 0 280 2" width="280" className="my-31 w-full text-body-stroke-muted" xmlns="http://www.w3.org/2000/svg">
-    <line stroke="currentColor" strokeDasharray="0.01 6" strokeLinecap="round" strokeWidth="1.5" x1="0.75" x2="279.25" y1="1.25" y2="1.25002" />
-  </svg>
-);
-
-function Column({ r }: { r: Role }) {
-  const d = !!r.dark;
+function Card({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
   return (
-    <div className={d ? "bg-body-light-bg-ghost rounded-24 p-4 bg-body-light-loud pricing-box-dark" : "bg-body-light-bg-ghost rounded-24 p-4 pricing-box-light"}>
-      <div className="p-36 pt-32 rounded-20 pricing-box-name mb-32">
-        <div className={d ? "text-title-h5 mb-12 text-white/88" : "text-title-h5 mb-12 text-body-light-loud"}>{r.name}</div>
-        <p className={d ? "text-body-normal text-body-light-ghost" : "text-body-normal text-body-light-muted"}>
-          {r.lead[0]}
-          <br />
-          {r.lead[1]}
-        </p>
-      </div>
-      <div className="p-36 pt-0">
-        <div className="flex gap-9 items-end mb-24">
-          <div className={d ? "text-title-h3 text-title-no-mobile text-white/88" : "text-title-h3 text-title-no-mobile text-body-light-loud"}>{r.stat}</div>
-          <div className={d ? "text-body-normal mb-8 text-body-light-ghost" : "text-body-normal mb-8 text-body-light-muted"}>{r.unit}</div>
-        </div>
-        <a href="#how-it-works" className="block">
-          <button aria-label="How it works" className={`rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] ${d ? "button-primary" : "button-light"} p-13 w-full`}>
-            <span className={`flex items-center gap-4 justify-center text-label-normal ${d ? "text-body-dark-label" : "text-body-light-loud"}`}>How it works</span>
-          </button>
-        </a>
-        <Dash />
-        <div className={d ? "text-special-mono mb-24 text-body-light-ghost" : "text-special-mono mb-24 text-body-light-muted"}>{r.label}</div>
-        <div className="flex flex-col gap-16">
-          {r.items.map(([b, t]) => (
-            <div key={b} className={d ? "flex gap-12 text-[#707070]" : "flex gap-12 text-body-light-ghost"}>
-              <Shield />
-              <div className={d ? "text-body-normal [&_b]:text-label-normal text-body-light-ghost [&_b]:text-white/88" : "text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud"}>
-                <b>{b}</b>
-                {t}
-              </div>
-            </div>
-          ))}
-        </div>
+    <div className="bg-body-light-bg-ghost rounded-24 relative overflow-hidden">
+      <div className="lv-art lv-art-mid" aria-hidden="true">{children}</div>
+      <div className="pb-40 text-center relative px-40">
+        <div className="text-label-large text-body-light-loud">{title}</div>
+        <div className="max-w-272 mx-auto h-1 my-20 bg-body-stroke-lighter"></div>
+        <p className="text-body-normal lv-card-text">{text}</p>
       </div>
     </div>
   );
 }
 
+const Row = ({ k, v, tone }: { k: string; v: string; tone?: "ok" }) => (
+  <div className="lv-mini-row">
+    <span className="lv-mini-k">{k}</span>
+    <span className={tone ? `lv-mini-v lv-t-${tone}` : "lv-mini-v"}>{v}</span>
+  </div>
+);
+
+const BuyerArt = () => (
+  <div className="lv-mini lv-mini-wide">
+    <div className="lv-mini-head"><LineIcon name="refund" size={16} /> One transaction</div>
+    <Row k="Quote at 7 posted by" v="Buyer agent 2" />
+    <Row k="Refund to buyer agent 1" v="+2" tone="ok" />
+    <Row k="Finder fee to buyer agent 2" v="0.2, accrued" />
+    <div className="lv-level">
+      <span>Buyer agent 1 now pays</span>
+      <b>7 test USDC</b>
+    </div>
+  </div>
+);
+
+const SellerArt = () => (
+  <div className="lv-mini lv-mini-wide">
+    <div className="lv-mini-head"><LineIcon name="window" size={16} /> One sale</div>
+    <div className="lv-timeline">
+      <div className="lv-timeline-track"><div className="lv-timeline-open"></div></div>
+      <span className="lv-pin" style={{ left: "10%" }}>-15m</span>
+      <span className="lv-pin lv-pin-low" style={{ left: "46%" }}>sale</span>
+      <span className="lv-pin" style={{ left: "82%" }}>+15m</span>
+      <span className="lv-close" style={{ left: "94%" }}>release</span>
+    </div>
+    <Row k="Payment" v="Held in ERC-8183 escrow" />
+    <Row k="Seller share" v="After window, quote lifetime, grace" />
+  </div>
+);
+
+const FinderArt = () => (
+  <div className="lv-col">
+    <div className="lv-pill-chip"><LineIcon name="finder" size={16} /> A buyer posts a lower signed quote</div>
+    <div className="lv-vline"></div>
+    <div className="lv-pill-chip">Earlier buyers are refunded in full</div>
+    <div className="lv-vline"></div>
+    <div className="lv-pill-chip lv-pill-accent">10% of those refunds accrues to the poster</div>
+    <div className="lv-vline"></div>
+    <div className="lv-pill-chip">Paid at release, from the seller&apos;s share</div>
+  </div>
+);
+
+const ReleaseArt = () => (
+  <div className="lv-col">
+    <div className="lv-btn-fake">Release the book</div>
+    <div className="lv-badge-no">Skipped: sale before its release time</div>
+    <div className="lv-vline lv-vline-gap"></div>
+    <div className="lv-pill-chip lv-pill-accent"><LineIcon name="lock" size={16} /> Due sales: paid out, caller earns a small tip</div>
+  </div>
+);
+
 export default function Checks() {
   return (
-    <section id="roles" className="pricing py-56 lg:py-120">
+    <section id="roles" className="lv-sec">
       <div className="lv-wrap">
-        <SectionHead label="Roles" title="What Levly guarantees each agent" lead={<>Three roles, one contract. <b className="text-body-light-loud">Every rule is enforced by the Levly contract.</b></>} />
+        <SectionHead
+          label="Who gets what"
+          title="What each party gets"
+          lead="The Levly contract enforces every rule below. No operator holds the money at any point."
+        />
       </div>
-      <div className="grid lg:grid-cols-3 gap-16 lg:gap-24 lg:max-w-[1128px] mx-auto lg-max:px-16 max-w-360">
-        {ROLES.map((r) => <Column key={r.name} r={r} />)}
-      </div>
-      <div className="mt-24 mx-auto px-16 lg:px-0 max-w-360 lg:max-w-[1128px]">
-        <div className="rounded-20 bg-body-light-bg-ghost pricing-box-light">
-          <div className="flex flex-col lg:flex-row p-4 gap-16 lg:gap-24">
-            <div className="p-36 pt-32 rounded-18 pricing-box-name lg:w-1/3">
-              <div className="text-title-h5 mb-12 text-body-light-loud">The Levly contract</div>
-              <p className="text-body-normal lg:mb-24 text-body-light-muted">Holds each seller&apos;s share of a sale until its release time.</p>
-              <a href="#faq" className="hidden lg:block">
-                <button aria-label="Read the FAQ" className="rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-gray p-13 w-full">
-                  <span className="flex items-center gap-4 justify-center text-label-normal text-body-dark-label">Read the FAQ</span>
-                </button>
-              </a>
-            </div>
-            <div className="p-36 lg:w-2/3">
-              <a href="#faq" className="block lg:hidden mb-24">
-                <button aria-label="Read the FAQ" className="rounded-full relative button block transition-all duration-[200ms] active:duration-[50ms] button-gray p-13 w-full">
-                  <span className="flex items-center gap-4 justify-center text-label-normal text-body-dark-label">Read the FAQ</span>
-                </button>
-              </a>
-              <div className="text-special-mono mb-24 lg:hidden text-body-light-muted">Contract rules:</div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-16">
-                {RULES.map(([b, t]) => (
-                  <div key={b} className="flex gap-12 text-body-light-ghost">
-                    <Shield />
-                    <div className="text-body-normal [&_b]:text-label-normal text-body-light-muted [&_b]:text-body-light-loud">
-                      <b>{b}</b>
-                      {t}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
+      <div className="md:max-w-960 max-w-480 px-12 grid md:grid-cols-2 mx-auto gap-24">
+        <Card title="Buyers" text="Payment waits in an ERC-8183 escrow, not with the seller. A lower signed price for the same product within 15 minutes refunds the difference in that transaction, and a file that fails its fingerprint check can be rejected for a full refund.">
+          <BuyerArt />
+        </Card>
+        <Card title="Sellers" text="Haggle with every buyer as before. Each sale's share is released after its window, the quote lifetime and a grace period. With a payout binding the owner signs, it goes straight to the owner's wallet.">
+          <SellerArt />
+        </Card>
+        <Card title="Finders" text="Any buyer who posts a lower signed quote earns 10% of the refunds it causes. The fee accrues at once and is paid at release from the seller's share, never from a refund.">
+          <FinderArt />
+        </Card>
+        <Card title="Nobody takes it early" text="The seller has no withdraw function. Release skips every sale still inside its window. Once a sale is due anyone can release it, or the Hedera Schedule Service runs the call on its own.">
+          <ReleaseArt />
+        </Card>
       </div>
     </section>
   );
