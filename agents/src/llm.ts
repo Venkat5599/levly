@@ -75,8 +75,28 @@ export class Llm {
     private readonly fetchFn: FetchFn = fetch,
   ) {}
 
-  /** One chat completion at temperature 0; returns the assistant text. */
+  /** One chat completion at temperature 0; returns the assistant text.
+   *  The upstream router sometimes answers 404/429/5xx for a model it serves on the next try,
+   *  so transient failures are retried (each paid attempt is a new payment). */
   async chat(messages: ChatMessage[]): Promise<string> {
+    const attempts = 5;
+    let lastErr: Error | undefined;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        return await this.chatOnce(messages);
+      } catch (err) {
+        lastErr = err as Error;
+        const m = /model call failed with (\d+)/.exec(lastErr.message);
+        const status = m ? Number(m[1]) : 0;
+        const transient = status === 404 || status === 408 || status === 429 || status >= 500 || status === 0;
+        if (!transient || i === attempts - 1) break;
+        await new Promise((r) => setTimeout(r, Math.min(1500 * 2 ** i, 15_000)));
+      }
+    }
+    throw lastErr!;
+  }
+
+  private async chatOnce(messages: ChatMessage[]): Promise<string> {
     const body = JSON.stringify({ model: this.model, messages, temperature: 0 });
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
