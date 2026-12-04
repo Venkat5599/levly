@@ -154,7 +154,7 @@ export function Negotiation({
     <div className="cs-chat" data-testid={`chat-${slot}`}>
       <div className="cs-chat-log" aria-live="polite">
         {st.turns.length === 0 && <p className="cs-muted cs-chat-empty">No messages yet. The seller agent answers in its own words and signs a quote with each price it offers.</p>}
-        {st.turns.map((t, i) => (
+        {st.turns.map((t, i, all) => (
           <div key={i} className={t.from === "buyer" ? "cs-msg cs-msg-me" : "cs-msg"}>
             <div className="cs-msg-who">{t.from === "buyer" ? "You" : seller.name}</div>
             <div className="cs-msg-text">{t.text}</div>
@@ -166,7 +166,8 @@ export function Negotiation({
                 dep={dep}
                 deliverable={product.deliverable}
                 chosen={chosenNonce === t.quote.quote.nonce}
-                onChoose={onChoose && st.sessionId && !locked ? () => onChoose(t.quote!, st.sessionId!) : undefined}
+                onChoose={onChoose && st.sessionId && !locked && (chosenNonce === t.quote.quote.nonce || i === lastQuoteAt(all)) ? () => onChoose(t.quote!, st.sessionId!) : undefined}
+                superseded={i !== lastQuoteAt(all) && chosenNonce !== t.quote.quote.nonce}
                 extra={quoteExtra?.(t.quote)}
                 onPosted={onPosted}
               />
@@ -209,6 +210,12 @@ export function Negotiation({
   );
 }
 
+/** Index of the seller's latest signed quote in a chat: only that one can be bought. */
+function lastQuoteAt(turns: readonly { quote?: unknown }[]): number {
+  for (let i = turns.length - 1; i >= 0; i--) if (turns[i]!.quote) return i;
+  return -1;
+}
+
 function QuoteCard({
   wire,
   offer,
@@ -219,6 +226,7 @@ function QuoteCard({
   onChoose,
   extra,
   onPosted,
+  superseded,
 }: {
   wire: WireQuote;
   offer?: string;
@@ -229,6 +237,7 @@ function QuoteCard({
   onChoose?: () => void;
   extra?: React.ReactNode;
   onPosted?: (w: WireQuote, sent: Sent) => void;
+  superseded?: boolean;
 }) {
   const w = useWallet();
   const [check, setCheck] = useState<{ ok: boolean; signer: Address | null; reason: string | null } | null>(null);
@@ -280,6 +289,7 @@ function QuoteCard({
         >
           Post quote
         </Btn>
+        {superseded && <span className="cs-muted">Earlier offer. Buy from the latest one.</span>}
         {onChoose && (
           <Btn primary={!chosen} disabled={!check?.ok || expired} onClick={onChoose} testId="choose-quote">
             {chosen ? "Chosen for purchase" : "Buy at this price"}
