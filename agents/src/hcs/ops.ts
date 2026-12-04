@@ -84,15 +84,40 @@ export async function sdkRegistrationOps(c: AgentCredentials, o: { registryBaseU
       return client.createInboundTopic(accountId, InboundTopicType.PUBLIC, HCS10_TTL);
     },
     async inscribeProfile(profile) {
-      const r = await hcs11.inscribeProfile(profile as never);
-      if (!r.success || !r.profileTopicId) throw new Error(`profile inscription failed: ${r.error ?? "no topic id"}`);
-      return r.profileTopicId;
+      // HCS-1 file written directly with the agent's own key: topic memo <sha256>:zstd:base64,
+      // messages {"o": i, "c": chunk} whose concatenation is data:application/json;base64,<zstd>.
+      // (The SDK's hosted inscription service is not needed and was refusing logins.)
+      const { TopicCreateTransaction, TopicMessageSubmitTransaction, PrivateKey } = await loadHashgraph();
+      const hc = client.getClient();
+      const json = new TextEncoder().encode(JSON.stringify(profile));
+      const hash = new Bun.CryptoHasher("sha256").update(json).digest("hex");
+      const data = `data:application/json;base64,${Buffer.from(Bun.zstdCompressSync(json)).toString("base64")}`;
+      const key = PrivateKey.fromStringECDSA(stripHex(c.privateKey));
+      const create = await new TopicCreateTransaction().setTopicMemo(`${hash}:zstd:base64`).setSubmitKey(key.publicKey).execute(hc);
+      const topicId = (await create.getReceipt(hc)).topicId!.toString();
+      const size = 900;
+      for (let i = 0, o = 0; i < data.length; i += size, o++) {
+        const tx = await new TopicMessageSubmitTransaction().setTopicId(topicId).setMessage(JSON.stringify({ o, c: data.slice(i, i + size) })).execute(hc);
+        await tx.getReceipt(hc);
+      }
+      return topicId;
     },
     async setAccountMemo(accountId, profileTopicId) {
       const r = await hcs11.updateAccountMemoWithProfile(accountId, profileTopicId);
       if (!r.success) throw new Error(`account memo update failed: ${r.error ?? "unknown"}`);
     },
     async register(accountId) {
+      // A registry is an HCS-2 topic with memo hcs-10:0:<ttl>:3 (HCS-10). Levly keeps its own,
+      // set by HCS_REGISTRY_TOPIC; without it the SDK's hosted guarded registry is used.
+      const own = process.env.HCS_REGISTRY_TOPIC;
+      if (own) {
+        const { TopicMessageSubmitTransaction } = await loadHashgraph();
+        const hc = client.getClient();
+        const msg = JSON.stringify({ p: "hcs-10", op: "register", account_id: accountId, m: "Levly seller agent" });
+        const tx = await new TopicMessageSubmitTransaction().setTopicId(own).setMessage(msg).setTransactionMemo("hcs-10:op:0:0").execute(hc);
+        await tx.getReceipt(hc);
+        return { transactionId: tx.transactionId.toString(), confirmed: true };
+      }
       if (o.registryBaseUrl) (client as unknown as { guardedRegistryBaseUrl: string }).guardedRegistryBaseUrl = o.registryBaseUrl;
       const r = await client.registerAgentWithGuardedRegistry(accountId, c.network, { maxAttempts: 45, delayMs: 2000 });
       if (!r.success) {
