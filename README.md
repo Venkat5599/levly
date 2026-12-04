@@ -391,6 +391,12 @@ negotiates and the contract enforces every money rule. Details in
   It cannot redirect payouts once the owner has bound them, and it cannot change the shop's
   address or product records.
 
+## Commit history
+
+All code here was written from 3 December 2026 onward. Work was committed in large pieces while
+the build moved fast, then split into small commits by topic, so many neighbouring commits share
+the same timestamp. The dates are when the work was committed, not rewritten to look spread out.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The vendored ERC-8183 contracts under `contracts/src/erc8183/`
