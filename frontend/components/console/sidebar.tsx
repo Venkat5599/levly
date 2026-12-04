@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { loadBooks } from "@/lib/levly/data";
+import { fetchShops } from "@/lib/levly/shops";
 import { short } from "@/lib/levly/format";
 import type { BookRow } from "@/lib/levly/types";
 import { IconFolder, IconFolderOpen } from "./icons";
 import { SideNav } from "./nav";
 
-/** The grouped navigation with its counts (books, live sales) once the books loader answers. */
+/** The grouped navigation with its counts (shops, books, live sales) once the loaders answer. */
 export async function SideNavWithCounts() {
   await connection();
-  const data = await loadBooks();
+  const [data, shops] = await Promise.all([loadBooks(), fetchShops().then((r) => r.shops.length + 1, () => null)]);
   const t = data.status.connected ? data.totals : null;
-  return <SideNav books={t ? t.books : null} liveSales={t ? t.liveSales : null} />;
+  return <SideNav books={t ? t.books : null} liveSales={t ? t.liveSales : null} shops={shops} />;
 }
 
 export async function BooksCount() {

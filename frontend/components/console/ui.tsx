@@ -183,6 +183,7 @@ function hint(m: string): string {
   if (m === "SEPOLIA_RPC_URL") return "JSON-RPC endpoint for Sepolia, used for ENS";
   if (m === "ENS_SELLERS") return "comma separated seller ENS names";
   if (m === "CONSOLE_AGENTS") return "comma separated name:address pairs";
+  if (m === "SELLER_BASE_URL") return "base URL of the hosted shop service; seller endpoints must be under it";
   return "";
 }
 
