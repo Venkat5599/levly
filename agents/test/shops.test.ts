@@ -21,6 +21,7 @@ import {
   ownerSignatureValid,
   parseShopRequest,
   rateLimitProblem,
+  RATE_PER_IP,
   slugProblem,
   type ShopRequest,
 } from "../src/shops/validate";
@@ -125,13 +126,13 @@ describe("validation and labels", () => {
     expect(await ownerSignatureValid(otherFile)).toBe(false);
   });
 
-  test("rate limits: 3 per wallet and 10 per IP per day", () => {
+  test("rate limits: 3 per wallet and RATE_PER_IP per IP per day", () => {
     const w = owner.address;
     const e = (ownerWallet: Address, ipHash: string, createdAt: number) => ({ ownerWallet, ipHash, createdAt });
     expect(rateLimitProblem([e(w, "a", NOW - 10), e(w, "a", NOW - 10)], { ownerWallet: w, ipHash: "a" }, NOW)).toBeNull();
     expect(rateLimitProblem([e(w, "a", NOW), e(w, "b", NOW), e(w, "c", NOW)], { ownerWallet: w, ipHash: "d" }, NOW)?.status).toBe(429);
     expect(rateLimitProblem([e(w, "a", NOW - 86_401), e(w, "b", NOW), e(w, "c", NOW)], { ownerWallet: w, ipHash: "d" }, NOW)).toBeNull();
-    const others = Array.from({ length: 10 }, () => e(privateKeyToAccount(generatePrivateKey()).address, "ip", NOW));
+    const others = Array.from({ length: RATE_PER_IP }, () => e(privateKeyToAccount(generatePrivateKey()).address, "ip", NOW));
     expect(rateLimitProblem(others, { ownerWallet: w, ipHash: "ip" }, NOW)?.message).toContain("IP");
     expect(rateLimitProblem(others.slice(1), { ownerWallet: w, ipHash: "ip" }, NOW)).toBeNull();
   });

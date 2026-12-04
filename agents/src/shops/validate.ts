@@ -10,7 +10,7 @@ export const MAX_FILE_BYTES = 1024 * 1024;
 export const SIGNATURE_MAX_AGE = 600;
 export const MAX_PRICE = parseUnits("1000", TOKEN_DECIMALS);
 export const RATE_PER_WALLET = 3;
-export const RATE_PER_IP = 10;
+export const RATE_PER_IP = 40; // the hosted console reaches the service from one address, so this caps all console users together
 export const RATE_WINDOW = 86_400;
 
 export type ValidationError = { status: number; error: string; message: string };
