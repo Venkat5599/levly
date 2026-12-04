@@ -1,7 +1,7 @@
 // Server components shared by the console pages.
 import Link from "next/link";
 import type { Meta } from "@/lib/levly/types";
-import { accountUrl, contractUrl, short, time, txUrl } from "@/lib/levly/format";
+import { short, time, txUrl } from "@/lib/levly/format";
 import { IconArrow, IconArrowUp, IconSearch } from "./icons";
 
 export type Params = Record<string, string | string[] | undefined>;
@@ -196,33 +196,6 @@ export function Tx({ hash }: { hash: string | null | undefined }) {
   );
 }
 
-export function Addr({ addr, contract }: { addr: string | null | undefined; contract?: boolean }) {
-  if (!addr) return <span className="cs-muted">n/a</span>;
-  return (
-    <a className="cs-link cs-mono" href={contract ? contractUrl(addr) : accountUrl(addr)} target="_blank" rel="noopener" title={addr}>
-      {short(addr)}
-    </a>
-  );
-}
-
-export function Badge({ tone, children }: { tone: "ok" | "warn" | "bad" | "info" | "plain"; children: React.ReactNode }) {
-  return (
-    <span className={`cs-badge cs-badge-${tone}`}>
-      <i aria-hidden="true"></i>
-      {children}
-    </span>
-  );
-}
-
-export function statusTone(status: string): "ok" | "warn" | "bad" | "info" | "plain" {
-  const s = status.toLowerCase();
-  if (s === "completed") return "ok";
-  if (s === "pending") return "warn";
-  if (s === "dropped") return "bad";
-  if (s === "released") return "info";
-  return "plain";
-}
-
 /** Loading state in the console style: title and sub line, stat card, metric list and board. */
 export function PageSkeleton({ title, sub, stats = true }: { title: string; sub?: string; stats?: boolean }) {
   return (
@@ -265,60 +238,5 @@ export function PageSkeleton({ title, sub, stats = true }: { title: string; sub?
         <span className="cs-sr">Reading from Hedera testnet</span>
       </section>
     </div>
-  );
-}
-
-const CONTEXT_LABELS: Record<string, string> = {
-  protocol: "Protocol",
-  description: "About this seller",
-  endpoints: "Seller endpoints",
-  products: "Products",
-  offer: "Price offers",
-  deliverable: "Deliverable downloads",
-};
-
-const words = (k: string) => {
-  const w = k.replace(/[_-]+/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
-  return CONTEXT_LABELS[k] ?? w.charAt(0).toUpperCase() + w.slice(1);
-};
-
-/** An HTTP route like "GET /offer/:product" as plain words: "/offer/{product}". */
-const route = (v: string) => v.replace(/^(GET|POST|PUT|DELETE)\s+/, "").replace(/:([a-zA-Z]+)/g, "{$1}").replace(/<([a-zA-Z]+)>/g, "{$1}");
-
-/**
- * A seller's agent-context text record, shown as labelled rows instead of the raw JSON.
- * Text that is not JSON is shown as a sentence.
- */
-export function ContextView({ value }: { value: string }) {
-  let data: unknown;
-  try {
-    data = JSON.parse(value);
-  } catch {
-    return <p className="cs-ctx-text">{value}</p>;
-  }
-  if (!data || typeof data !== "object" || Array.isArray(data)) return <p className="cs-ctx-text">{String(data)}</p>;
-  return (
-    <dl className="cs-ctx">
-      {Object.entries(data as Record<string, unknown>).map(([k, v]) => (
-        <div key={k} className="cs-ctx-row">
-          <dt>{words(k)}</dt>
-          <dd>
-            {v && typeof v === "object" && !Array.isArray(v) ? (
-              <ul className="cs-ctx-list">
-                {Object.entries(v as Record<string, unknown>).map(([k2, v2]) => (
-                  <li key={k2}>
-                    <span className="cs-muted">{words(k2)}:</span> <span className="cs-mono">{route(String(v2))}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : Array.isArray(v) ? (
-              v.map(String).join(", ")
-            ) : (
-              String(v).replace(/<([a-zA-Z]+)>/g, "{$1}")
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
   );
 }

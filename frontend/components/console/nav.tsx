@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { WalletButton } from "./wallet";
-import { IconArchive, IconBag, IconBook, IconClock, IconFinder, IconGlobe, IconHome, IconProof, IconPulse, IconRefund, IconSidebar, IconStore, IconTag, IconUser, IconUsers } from "./icons";
+import { IconArchive, IconBag, IconBook, IconClock, IconFinder, IconGlobe, IconHome, IconPulse, IconRefund, IconSidebar, IconStore, IconTag, IconUser, IconUsers } from "./icons";
 
 type Item = { label: string; href: string; icon: React.ReactNode; count?: number | null; on: (path: string, q: URLSearchParams) => boolean };
 type Group = { label: string; items: Item[] };
@@ -17,11 +17,11 @@ export function RailNav() {
   const items = [
     { href: "/console/market", label: "Marketplace", icon: <IconStore size={19} />, on: path.startsWith("/console/market") || path.startsWith("/console/shops") },
     { href: "/console/sell", label: "Sell", icon: <IconTag size={19} />, on: path.startsWith("/console/sell") },
-    { href: "/console", label: "Books", icon: <IconHome size={19} />, on: overview(path) || path.startsWith("/console/books") },
-    { href: "/console/agents", label: "Agents", icon: <IconUsers size={19} />, on: path.startsWith("/console/agents") },
-    { href: "/console/ens", label: "ENS", icon: <IconGlobe size={19} />, on: path.startsWith("/console/ens") },
+    { href: "/console/me", label: "My shops and purchases", icon: <IconUser size={19} />, on: path.startsWith("/console/me") },
     { href: "/console/buy", label: "Buy", icon: <IconBag size={19} />, on: path.startsWith("/console/buy") },
-    { href: "/console/prove", label: "Prove it", icon: <IconProof size={19} />, on: path.startsWith("/console/prove") },
+    { href: "/console", label: "Books", icon: <IconHome size={19} />, on: overview(path) },
+    { href: "/console/agents", label: "Run a buyer agent", icon: <IconUsers size={19} />, on: path.startsWith("/console/agents") },
+    { href: "/console/ens", label: "Manage your shop name", icon: <IconGlobe size={19} />, on: path.startsWith("/console/ens") },
   ];
   return (
     <>
@@ -47,8 +47,7 @@ export function SideNav({ books, liveSales, shops = null }: { books: number | nu
         { label: "Sell", href: "/console/sell", icon: <IconTag />, on: (p) => p.startsWith("/console/sell") },
         { label: "My shops", href: "/console/me", icon: <IconUser />, on: (p) => p.startsWith("/console/me") },
         { label: "Buy", href: "/console/buy", icon: <IconBag />, on: (p) => p.startsWith("/console/buy") },
-        { label: "Prove it", href: "/console/prove", icon: <IconProof />, on: (p) => p.startsWith("/console/prove") },
-        { label: "Books", href: "/console", icon: <IconBook />, count: books, on: (p, s) => (overview(p) && !s.get("metric") && s.get("tab") !== "activity") || (overview(p) && s.get("metric") === "books") || p.startsWith("/console/books") },
+        { label: "Books", href: "/console", icon: <IconBook />, count: books, on: (p, s) => (overview(p) && !s.get("metric") && s.get("tab") !== "activity") || (overview(p) && s.get("metric") === "books") },
         { label: "Agents", href: "/console/agents", icon: <IconUsers />, on: (p) => p.startsWith("/console/agents") },
         { label: "ENS", href: "/console/ens", icon: <IconGlobe />, on: (p) => p.startsWith("/console/ens") },
       ],

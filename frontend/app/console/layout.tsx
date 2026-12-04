@@ -4,8 +4,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Panel, RailNav, SideNav } from "@/components/console/nav";
 import { IconCube, IconSearch } from "@/components/console/icons";
-import { IdentityMenu, SettingsMenu } from "@/components/console/shell";
-import { BooksCount, BooksTree, SideNavWithCounts, TreeSkeleton } from "@/components/console/sidebar";
+import { SettingsMenu } from "@/components/console/shell";
+import { ShopsCount, ShopsTree, SideNavWithCounts, TreeSkeleton } from "@/components/console/sidebar";
 import { WalletProvider } from "@/components/console/wallet";
 import { hederaConfig } from "@/lib/levly/config";
 import { contractUrl } from "@/lib/levly/format";
@@ -14,7 +14,7 @@ import "./console.css";
 
 export const metadata: Metadata = {
   title: "Levly Console",
-  description: "Books, sales, refunds, finder fees, releases and agent ledgers read live from Hedera testnet and ENS.",
+  description: "Buy with price protection, open a shop, run a buyer agent, manage your shop name and release payouts on Hedera testnet.",
 };
 
 // The layout only reads local configuration (the deployment file and settings), so the shell is
@@ -25,7 +25,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   const side = (
     <>
-      <IdentityMenu d={d ? { chainId: d.chainId, levly: d.levly, core: d.core, token: d.token, window: d.window } : null} />
+      <div className="cs-netlabel" title={d ? `Hedera testnet, chain ${d.chainId}` : "No deployment loaded"}>
+        <i aria-hidden="true"></i>Hedera testnet
+      </div>
 
       <Suspense fallback={<SideNav books={null} liveSales={null} />}>
         <SideNavWithCounts />
@@ -33,18 +35,18 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
       <div className="cs-docs">
         <div className="cs-group-label cs-docs-head">
-          <span>Books by seller</span>
+          <span>Shops</span>
           <Suspense fallback={null}>
-            <BooksCount />
+            <ShopsCount />
           </Suspense>
         </div>
-        <form action="/console" method="get" className="cs-search cs-search-side" role="search">
+        <form action="/console/market" method="get" className="cs-search cs-search-side" role="search">
           <IconSearch size={16} />
-          <input type="search" name="q" placeholder="Search books" aria-label="Search books" />
+          <input type="search" name="q" placeholder="Search shops" aria-label="Search shops" />
         </form>
         <div className="cs-tree">
           <Suspense fallback={<TreeSkeleton />}>
-            <BooksTree />
+            <ShopsTree />
           </Suspense>
         </div>
       </div>
