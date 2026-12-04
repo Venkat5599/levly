@@ -109,9 +109,14 @@ export async function main(argv = process.argv.slice(2), env: Env = process.env)
       name: shop.ensName,
       evm: shop.agent.address,
       key: () => decryptSecret(shop.agent.keyEnc, secret, shop.label) as Hex,
-      state: hcsOf(shop),
+      state: hcsOf(shop) ?? agentsFile.get(shop.ensName),
       profile: (inb, out) => shopProfile(shop, levly, chainId, model, inb, out),
-      save: (s) => void st.update(shop.label, (x) => void ((x as ShopWithHcs).hcs = s)),
+      // Also kept in the agents file: a running seller holds the shops file in memory and would
+      // overwrite a record written by this separate process.
+      save: (s) => {
+        agentsFile.put({ ...s, name: shop.ensName });
+        st.update(shop.label, (x) => void ((x as ShopWithHcs).hcs = s));
+      },
     });
   }
 
