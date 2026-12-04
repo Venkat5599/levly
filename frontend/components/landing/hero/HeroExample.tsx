@@ -1,17 +1,27 @@
 import { cx } from "@/components/landing/bind";
+import { PROOF_RUN_URL } from "@/components/landing/facts";
 
-// Illustration of Levly's worked example, not a product screenshot. Three buyer agents are
-// quoted 9, 7 and 5 USD for the same report. Act 0: the signed quotes. Act 1: buyers 1 and 2
-// have paid into the ERC-8183 escrow and their sales are protected. Act 2: buyer 3's quote at 5
-// is recorded, buyers 1 and 2 are refunded 4 and 2 in that transaction, and release skips the
-// sales that are still inside their protection period.
-const BUYERS = [
-  { name: "Buyer agent 1", quote: 9, refund: 4 },
-  { name: "Buyer agent 2", quote: 7, refund: 2 },
-  { name: "Buyer agent 3", quote: 5, refund: 0 },
+// Illustration of the recorded run on the current contract (docs/PROOF.md, "Three LLM buyers
+// at 9, 7 and 5"), not a product screenshot. Act 0: buyer 1 paid 9; buyer 2 posts its signed 7,
+// which refunds buyer 1 two and accrues buyer 2 a 0.2 finder fee in one transaction; buyer 2
+// pays 7. Act 1: buyer 3 posts 6, then 5; each refunds buyers 1 and 2 one more. Act 2: buyer 3
+// pays 5; release pays 0.6 in finder fees and 14.4 to the shop owner.
+type Cell = { paid?: number; refund?: number; net?: number; note?: string };
+const STATES: Cell[][] = [
+  [{ paid: 9, refund: 2, net: 7 }, { paid: 7, refund: 0, net: 7 }, { note: "Not bought yet" }],
+  [{ paid: 9, refund: 4, net: 5 }, { paid: 7, refund: 2, net: 5 }, { note: "Quoted 5, not bought yet" }],
+  [{ paid: 9, refund: 4, net: 5 }, { paid: 7, refund: 2, net: 5 }, { paid: 5, refund: 0, net: 5 }],
+];
+const STATE_LABEL = ["Lowest signed price 7", "Lowest signed price 5", "Released, everyone nets 5"];
+const HOT_ROW = [1, 2, -1];
+const FOOT = [
+  "One transaction: buyer 2 posts its signed quote at 7, buyer 1 is refunded 2 and buyer 2 accrues a 0.2 finder fee.",
+  "Buyer 3 posts 6, then 5. Each of those two transactions refunds buyers 1 and 2 one more.",
+  "Buyer 3 pays 5. After the window, release pays 0.6 in finder fees and 14.4 to the shop owner.",
 ];
 
 export default function HeroExample({ act }: { act: number }) {
+  const rows = STATES[act];
   return (
     <div className="lv-hero-ex overlay" data-act={act}>
       <div className="lv-hero-ex-bg" aria-hidden="true">
@@ -20,15 +30,20 @@ export default function HeroExample({ act }: { act: number }) {
         <span className="lv-wave lv-wave-3"></span>
       </div>
       <div className="lv-hero-ex-top">
-        <span className="lv-hero-ex-title">Settlement example</span>
-        <span className="lv-tag">Example</span>
+        <span className="lv-hero-ex-title">The recorded run on Hedera testnet, illustrated</span>
+        <span className="lv-tag">Illustration</span>
+        <a className="lv-hero-ex-link" href={PROOF_RUN_URL} target="_blank" rel="noopener">Every transaction</a>
       </div>
-      <div className="lv-panel" role="img" aria-label="Example: three buyer agents are quoted 9, 7 and 5 test USDC for the same report. When buyer 3's quote at 5 is recorded, buyer 1 gets 4 back and buyer 2 gets 2 back in the same transaction, and the seller's share stays in Levly until each sale's release time.">
+      <div
+        className="lv-panel"
+        role="img"
+        aria-label="Illustration of the recorded run: buyer 1 paid 9; buyer 2's signed quote at 7 refunded buyer 1 two in one transaction; buyer 3's quotes at 6 and 5 each refunded buyers 1 and 2 one more; buyer 3 paid 5. Every buyer nets 5. Release paid 0.6 in finder fees and 14.4 to the shop owner."
+      >
         <div className="lv-panel-head">
           <span className="lv-mono">report.alpha.levly.eth</span>
           <span className="lv-panel-state">
-            <span className={cx("lv-dot", act >= 1 && "lv-dot-on")}></span>
-            {act === 0 ? "Quoting" : act === 1 ? "Sales protected" : "Levelled at 5 test USDC"}
+            <span className={cx("lv-dot", act === 2 && "lv-dot-on")}></span>
+            {STATE_LABEL[act]}
           </span>
         </div>
         <div className="lv-window" aria-hidden="true">
@@ -37,31 +52,30 @@ export default function HeroExample({ act }: { act: number }) {
         <div className="lv-table">
           <div className="lv-row lv-row-head">
             <span>Agent</span>
-            <span>Signed quote</span>
-            <span>Paid into escrow</span>
-            <span>Level refund</span>
+            <span>Paid</span>
+            <span>Refunded</span>
+            <span>Net price</span>
           </div>
-          {BUYERS.map((b, i) => (
-            <div key={b.name} className={cx("lv-row", act === 2 && i === 2 && "lv-row-hot")}>
-              <span className="lv-agent"><span className="lv-avatar">{i + 1}</span>{b.name}</span>
-              <span><span className="lv-chip lv-chip-quote">{b.quote} <em>signed</em></span></span>
-              <span><span className={cx("lv-chip lv-chip-paid", act >= 1 && (i < 2 || act === 2) && "lv-shown")}>{b.quote} paid</span></span>
-              <span>
-                {b.refund ? (
-                  <span className={cx("lv-chip lv-chip-refund", act === 2 && "lv-shown")}>+{b.refund}</span>
-                ) : (
-                  <span className={cx("lv-chip lv-chip-lowest", act === 2 && "lv-shown")}>Lowest quote</span>
-                )}
-              </span>
+          {rows.map((c, i) => (
+            <div key={i} className={cx("lv-row", HOT_ROW[act] === i && "lv-row-hot")}>
+              <span className="lv-agent"><span className="lv-avatar">{i + 1}</span>Buyer agent {i + 1}</span>
+              {c.note ? (
+                <span className="lv-row-note">{c.note}</span>
+              ) : (
+                <>
+                  <span><span className="lv-chip lv-chip-paid">{c.paid} paid</span></span>
+                  <span key={`r${act}`} className="lv-pop">
+                    {c.refund ? <span className="lv-chip lv-chip-refund">+{c.refund}</span> : <span className="lv-chip lv-chip-lowest">0</span>}
+                  </span>
+                  <span key={`n${act}`} className="lv-pop lv-net">{c.net}</span>
+                </>
+              )}
             </div>
           ))}
         </div>
         <div className="lv-panel-foot">
-          <div className={cx("lv-foot-item", act === 2 && "lv-shown")}>
-            <span className="lv-ok">&#10003;</span> Refunds of 4 and 2 test USDC in the transaction that records buyer 3&apos;s quote
-          </div>
-          <div className={cx("lv-foot-item", act >= 1 && "lv-shown")}>
-            <span className="lv-no">&#215;</span> Seller share before release time: skipped by release
+          <div key={act} className="lv-foot-item lv-pop">
+            <span className="lv-ok">&#10003;</span> {FOOT[act]}
           </div>
         </div>
       </div>
