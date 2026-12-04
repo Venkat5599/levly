@@ -1,4 +1,8 @@
 {
+  "models": {
+    "seller": "free/deepseek-v4-flash-0731 (fallback free/glm-5.3-flash)",
+    "buyers": "free/glm-5.3-flash. The buyer process inherited LLM_MODEL=openai/gpt-oss-120b from the shell; the router does not serve that model, so each buyer call's first attempt was refused (404) and the fallback model answered. The 'model' field below is that inherited setting, kept as recorded."
+  },
   "model": "openai/gpt-oss-120b",
   "sellerPolicy": "llm:free/deepseek-v4-flash-0731",
   "temperature": 0,
