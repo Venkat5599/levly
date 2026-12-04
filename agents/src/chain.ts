@@ -72,6 +72,9 @@ export type ContractCall = {
   abi: Abi;
   functionName: string;
   args?: readonly unknown[];
+  /** Explicit gas limit. Hedera's estimate for system-contract calls can be far above what the
+   *  call uses, and the relay rejects a limit the sender cannot cover in full. */
+  gas?: bigint;
 };
 
 /**

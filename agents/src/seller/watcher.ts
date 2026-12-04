@@ -434,7 +434,7 @@ export class Watcher {
         this.log(`scheduleRelease ${bookId} skipped: Levly holds no HBAR`);
         return;
       }
-      const { hash, receipt } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "scheduleRelease", args: [bookId] });
+      const { hash, receipt } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "scheduleRelease", args: [bookId], gas: 2_000_000n });
       let code: bigint | null = null;
       let when = at;
       for (const l of receipt.logs) {
