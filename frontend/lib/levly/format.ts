@@ -82,3 +82,12 @@ function words(id: string): string {
   const w = id.replace(/[_-]+/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").trim().toLowerCase();
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
+
+/** A shop service failure reason ("ens step failed 8 times: ...") in plain words, long hex shortened. */
+export function shopReason(reason: string | null | undefined): string {
+  if (!reason) return "Setup stopped.";
+  const m = reason.match(/^(\w+) step failed (\d+) times: ([\s\S]*)$/);
+  const steps: Record<string, string> = { queued: "starting", funding: "funding the agent", ens: "writing the ENS records", cooling: "the cooling period" };
+  const why = (m ? m[3]! : reason).split("\n")[0]!.replace(/0x[0-9a-fA-F]{40,}/g, (h) => short(h, 6, 4)).trim();
+  return m ? `Setup stopped while ${steps[m[1]!] ?? m[1]}, after ${m[2]} tries: ${why}` : `Setup stopped: ${why}`;
+}

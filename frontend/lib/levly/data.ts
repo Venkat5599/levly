@@ -321,6 +321,52 @@ export const loadEns = cache(function loadEns(): Promise<EnsJson> {
   });
 });
 
+// ---------------------------------------------------------------- per seller key
+
+export type SellerStats = { sales: number; liveSales: number; refunds: string; released: string; books: string[] };
+export type SellerStatsJson = Meta & { bySeller: Record<string, SellerStats> };
+
+/**
+ * Book totals grouped by seller key (lowercase address): sales opened, refunds paid to its buyers
+ * and amounts released to it. A shop's books are the books whose seller key is its agent key.
+ */
+export const loadSellerStats = cache(function loadSellerStats(): Promise<SellerStatsJson> {
+  return cached("seller-stats", async () => {
+    const [books, { status, cfg }] = await Promise.all([loadBooks(), hederaConfig()]);
+    if (!cfg || !books.status.connected) return { ...meta(books.status.connected ? status : books.status, cfg?.deployment ?? null), bySeller: {} };
+    try {
+      const { events: evs } = await events(cfg);
+      const sellerOfBook = new Map<string, string>();
+      const bySeller: Record<string, SellerStats> = {};
+      for (const b of books.books) {
+        if (!b.seller) continue;
+        const k = lc(b.seller);
+        sellerOfBook.set(lc(b.bookId), k);
+        const row = (bySeller[k] ??= { sales: 0, liveSales: 0, refunds: "0", released: "0", books: [] });
+        row.books.push(b.bookId);
+        row.liveSales += b.liveSales;
+      }
+      const refunds = new Map<string, bigint>();
+      const released = new Map<string, bigint>();
+      for (const e of evs) {
+        const b = bookOf(e);
+        const k = b ? sellerOfBook.get(b) : undefined;
+        if (!k) continue;
+        if (e.name === "SaleOpened") bySeller[k]!.sales += 1;
+        if (e.name === "Refunded") refunds.set(k, (refunds.get(k) ?? 0n) + big(e.args.amount));
+        if (e.name === "Released") released.set(k, (released.get(k) ?? 0n) + big(e.args.amount));
+      }
+      for (const [k, row] of Object.entries(bySeller)) {
+        row.refunds = (refunds.get(k) ?? 0n).toString();
+        row.released = (released.get(k) ?? 0n).toString();
+      }
+      return { ...meta(status, cfg.deployment), bySeller };
+    } catch (e) {
+      return { ...meta({ connected: false, missing: [], error: errMsg(e) }, cfg.deployment), bySeller: {} };
+    }
+  });
+});
+
 // ---------------------------------------------------------------- /api/levly/purchases
 
 export type PurchaseJson = SaleJson & { bookId: string; refunds: { amount: string; txHash: string; timestamp: string }[] };
