@@ -79,7 +79,7 @@ export class Llm {
    *  The upstream router sometimes answers 404/429/5xx for a model it serves on the next try,
    *  so transient failures are retried (each paid attempt is a new payment). */
   async chat(messages: ChatMessage[]): Promise<string> {
-    const attempts = 5;
+    const attempts = 8;
     let lastErr: Error | undefined;
     for (let i = 0; i < attempts; i++) {
       try {
@@ -90,7 +90,7 @@ export class Llm {
         const status = m ? Number(m[1]) : 0;
         const transient = status === 404 || status === 408 || status === 429 || status >= 500 || status === 0;
         if (!transient || i === attempts - 1) break;
-        await new Promise((r) => setTimeout(r, Math.min(1500 * 2 ** i, 15_000)));
+        await new Promise((r) => setTimeout(r, Math.min(2000 * 2 ** i, 60_000)));
       }
     }
     throw lastErr!;
