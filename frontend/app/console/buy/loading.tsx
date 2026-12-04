@@ -1,6 +1,5 @@
 import { PageSkeleton } from "@/components/console/ui";
 
-// Shown at once while this page's chain reads stream in.
 export default function Loading() {
-  return <PageSkeleton title="Buy" sub="Negotiate with a seller agent found through ENS, then buy through Levly from your own wallet." />;
+  return <PageSkeleton title="Buy" sub="Haggle with the shop's AI seller, pay into escrow from your wallet, check the file against ENS, and get refunded automatically if anyone is later signed a lower price." stats={false} />;
 }

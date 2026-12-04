@@ -7,8 +7,8 @@ import { coreAbi, levlyAbi, mockUsdcAbi } from "levly-sdk/src/abi";
 import { fromWire, recoverQuoteSigner } from "levly-sdk/src/eip712";
 import type { WireQuote } from "levly-sdk/src/types";
 import type { MarketJson, MarketProduct } from "@/lib/levly/market";
-import { chainTime, publicClient, type DecodedEvent, type Sent } from "@/lib/levly/wallet";
-import { Btn, countdown, EventsView, fmt6, shortHex, TxLink, TxStatus, useChainClock, useRun, useWallet } from "./wallet";
+import { chainTime, publicClient, type Sent } from "@/lib/levly/wallet";
+import { Btn, countdown, fmt6, shortHex, TxLink, TxStatus, useChainClock, useRun, useWallet } from "./wallet";
 
 export type Seller = { name: string; endpoint: string; signer: Address; levly: Address };
 export type Dep = NonNullable<MarketJson["deployment"]>;
@@ -249,7 +249,7 @@ function QuoteCard({
           <span className="cs-badge">verifying</span>
         ) : check.ok ? (
           <span className="cs-badge cs-badge-ok" data-testid="quote-verified">
-            <i aria-hidden="true"></i>Signed by the seller key in ENS
+            <i aria-hidden="true"></i>Signed by the key in {seller.name}
           </span>
         ) : (
           <span className="cs-badge cs-badge-bad">
@@ -259,7 +259,7 @@ function QuoteCard({
       </div>
       <div className="cs-quote-fields">
         <span className="cs-field"><span className="cs-k">Signed by</span><span className="cs-mono">{shortHex(check?.signer ?? null)}</span></span>
-        <span className="cs-field"><span className="cs-k">Seller key in ENS</span><span className="cs-mono">{shortHex(seller.signer)}</span></span>
+        <span className="cs-field"><span className="cs-k">Key in {seller.name}</span><span className="cs-mono">{shortHex(seller.signer)}</span></span>
         <span className="cs-field"><span className="cs-k">Issued</span><span>{new Date(Number(wire.quote.issuedAt) * 1000).toISOString().slice(11, 19)} UTC</span></span>
         <span className="cs-field"><span className="cs-k">Expires</span><span>{now == null ? new Date(exp * 1000).toISOString().slice(11, 19) + " UTC" : expired ? "expired" : `in ${countdown(exp - now)}`}</span></span>
       </div>
@@ -276,7 +276,7 @@ function QuoteCard({
             })
           }
           testId="post-quote"
-          title="Records this price in the book. You earn a finder fee on every sale it lowers."
+          title="Records this price. Earlier buyers who paid more are refunded, and you earn a finder fee."
         >
           Post quote
         </Btn>
@@ -676,8 +676,4 @@ export function SaleStrip({ sale }: { sale: SaleView }) {
       <span className="cs-field"><span className="cs-k">release</span><b className="cs-mono">{now == null ? sale.releaseAt.toString() : rel > now ? `in ${countdown(rel - now)}` : "due"}</b></span>
     </div>
   );
-}
-
-export function ReceiptEvents({ events }: { events: DecodedEvent[] }) {
-  return <EventsView events={events} />;
 }
