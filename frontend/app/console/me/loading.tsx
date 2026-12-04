@@ -1,5 +1,5 @@
 import { PageSkeleton } from "@/components/console/ui";
 
 export default function Loading() {
-  return <PageSkeleton title="My shops" sub="The shops your wallet opened and the things it bought." stats={false} />;
+  return <PageSkeleton title="My shops and purchases" sub="Everything your connected wallet bought and sold, and what you can do about each." stats={false} />;
 }
