@@ -1,39 +1,84 @@
 import { connection } from "next/server";
-import { Addr, DeploymentLine, Disconnected, Empty, PageHead } from "@/components/console/ui";
+import { Addr, Board, Disconnected, Empty, href, matches, MetricList, one, type Params, PageHead, ReportLink, SearchBox, SectionHead, StatCard } from "@/components/console/ui";
 import { loadAgents } from "@/lib/levly/data";
 import { amount } from "@/lib/levly/format";
+import type { LedgerJson } from "@/lib/levly/types";
 
-export default async function AgentsPage() {
+const TABS = ["ledgers", "income", "spend"] as const;
+type Tab = (typeof TABS)[number];
+
+const big = (v: string) => BigInt(v || "0");
+const signed = (v: bigint) => (v === 0n ? "0" : `${v < 0n ? "-" : "+"}${amount((v < 0n ? -v : v).toString())}`);
+const incomeOf = (a: LedgerJson) => big(a.income.released) + big(a.income.finderFees) + big(a.income.refunds);
+const spendOf = (a: LedgerJson) => big(a.spend.purchases) + big(a.spend.inference);
+
+export default async function AgentsPage({ searchParams }: { searchParams: Promise<Params> }) {
   await connection();
+  const sp = await searchParams;
+  const tab: Tab = (TABS as readonly string[]).includes(one(sp, "tab")) ? (one(sp, "tab") as Tab) : "ledgers";
+  const q = one(sp, "q");
   const data = await loadAgents();
+  const on = data.status.connected;
+  const agents = data.agents.filter((a) => matches(q, a.name, a.address));
+  const positive = data.agents.filter((a) => !a.error && big(a.net) > 0n).length;
+  const income = data.agents.reduce((n, a) => n + incomeOf(a), 0n);
+  const spend = data.agents.reduce((n, a) => n + spendOf(a), 0n);
+  const tHref = (k: Tab) => href("/console/agents", { tab: k === "ledgers" ? undefined : k, q: q || undefined });
+
   return (
     <>
-      <PageHead title="Agents" sub="Income and spend of each CONSOLE_AGENTS account, recomputed from Levly events and token transfers. Gas is excluded." meta={data} />
-      {!data.status.connected ? (
-        <Disconnected meta={data} what="Agent ledgers" />
-      ) : (
-        <>
-          <DeploymentLine meta={data} />
-          {data.invalid.length > 0 && (
-            <p className="cs-error">Ignored CONSOLE_AGENTS entries (expected name:address): {data.invalid.join(", ")}</p>
-          )}
-          {!data.gateway && (
-            <p className="cs-note cs-muted">Inference spend is counted as transfers to the inference gateway. Add a CONSOLE_AGENTS entry named gateway to include it.</p>
-          )}
-          <section className="cs-ledgers">
-            {data.agents.length === 0 ? (
-              <Empty>No agents configured.</Empty>
-            ) : (
-              data.agents.map((a) => (
-                <article key={a.address} className="cs-card cs-ledger">
+      <PageHead title="Agents" sub="Income and spend of each configured agent account, recomputed from Levly events and token transfers. Gas is excluded." meta={data} />
+
+      <div className="cs-stats">
+        <div className="cs-stat-col">
+          <StatCard label="Agent ledgers" value={on ? String(data.agents.length) : "n/a"} chip={on ? { text: `${positive} net positive`, up: positive > 0 } : undefined} />
+          <ReportLink to="/api/levly/agents" />
+        </div>
+        {on && (
+          <MetricList
+            rows={[
+              { label: "Income, all agents", value: amount(income.toString()) },
+              { label: "Spend, all agents", value: amount(spend.toString()) },
+              { label: "Net, all agents", value: signed(income - spend) },
+              { label: "Inference gateway", value: data.gateway ? "configured" : "not configured" },
+            ]}
+          />
+        )}
+      </div>
+
+      {data.invalid.length > 0 && <p className="cs-error">Ignored CONSOLE_AGENTS entries (expected name:address): {data.invalid.join(", ")}</p>}
+      {on && !data.gateway && <p className="cs-note">Inference spend is counted as transfers to the inference gateway. Add a CONSOLE_AGENTS entry named gateway to include it.</p>}
+
+      <SectionHead
+        title="Ledgers"
+        active={tab}
+        tabs={[
+          { key: "ledgers", label: "Ledgers", href: tHref("ledgers") },
+          { key: "income", label: "Income", href: tHref("income") },
+          { key: "spend", label: "Spend", href: tHref("spend") },
+        ]}
+      />
+      <SearchBox action="/console/agents" q={q} keep={{ tab: tab === "ledgers" ? undefined : tab }} placeholder="Search by name or address" />
+
+      <Board>
+        {!on ? (
+          <Disconnected meta={data} what="Agent ledgers" />
+        ) : agents.length === 0 ? (
+          <Empty>{q && data.agents.length ? `No agent matches "${q}".` : "No agents configured."}</Empty>
+        ) : tab === "ledgers" ? (
+          <div className="cs-ledgers">
+            {agents.map((a) => {
+              const net = big(a.net);
+              return (
+                <article key={a.address} className="cs-ledger">
                   <header className="cs-ledger-head">
                     <div>
-                      <h2 className="cs-h2">{a.name}</h2>
+                      <h3 className="cs-h3">{a.name}</h3>
                       <Addr addr={a.address} />
                     </div>
-                    <div className={a.net.startsWith("-") ? "cs-net cs-neg" : "cs-net cs-pos"}>
+                    <div className="cs-net">
                       <span className="cs-k">Net</span>
-                      {amount(a.net.replace(/^-/, "")) === "0" ? "0" : `${a.net.startsWith("-") ? "-" : "+"}${amount(a.net.replace(/^-/, ""))}`}
+                      <span className={net > 0n ? "cs-chip cs-chip-up" : net < 0n ? "cs-chip cs-chip-neg" : "cs-chip"}>{signed(net)}</span>
                     </div>
                   </header>
                   {a.error ? (
@@ -54,11 +99,58 @@ export default async function AgentsPage() {
                     </div>
                   )}
                 </article>
-              ))
-            )}
-          </section>
-        </>
-      )}
+              );
+            })}
+          </div>
+        ) : (
+          <div className="cs-table-wrap">
+            <table className="cs-table">
+              <thead>
+                {tab === "income" ? (
+                  <tr>
+                    <th>Agent</th>
+                    <th>Address</th>
+                    <th className="cs-num">Released as seller</th>
+                    <th className="cs-num">Finder fees</th>
+                    <th className="cs-num">Refunds received</th>
+                    <th className="cs-num">Total</th>
+                  </tr>
+                ) : (
+                  <tr>
+                    <th>Agent</th>
+                    <th>Address</th>
+                    <th className="cs-num">Purchases (fund)</th>
+                    <th className="cs-num">Inference payments</th>
+                    <th className="cs-num">Total</th>
+                  </tr>
+                )}
+              </thead>
+              <tbody>
+                {agents.map((a) =>
+                  tab === "income" ? (
+                    <tr key={a.address}>
+                      <td>{a.name}</td>
+                      <td><Addr addr={a.address} /></td>
+                      <td className="cs-num">{amount(a.income.released)}</td>
+                      <td className="cs-num">{amount(a.income.finderFees)}</td>
+                      <td className="cs-num">{amount(a.income.refunds)}</td>
+                      <td className="cs-num"><b>{amount(incomeOf(a).toString())}</b></td>
+                    </tr>
+                  ) : (
+                    <tr key={a.address}>
+                      <td>{a.name}</td>
+                      <td><Addr addr={a.address} /></td>
+                      <td className="cs-num">{amount(a.spend.purchases)}</td>
+                      <td className="cs-num">{amount(a.spend.inference)}</td>
+                      <td className="cs-num"><b>{amount(spendOf(a).toString())}</b></td>
+                    </tr>
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Board>
     </>
   );
 }
