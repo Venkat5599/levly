@@ -1,14 +1,23 @@
 // Seller watcher for every seller this process runs (the main seller and the hosted shops).
 // One event source (mirror node every 5 s on Hedera, RPC logs locally) is read for all of
 // them; each SaleOpened is dispatched by book to the seller whose key owns it, which calls
-// core.submit with the product's deliverable. Every 30 s each seller's key calls
-// Levly.release for its books holding a completed sale past releaseAt. Released events paying
-// a seller (from its own release receipt, or seen later in the event stream when someone else
-// released) are passed to the seller's onReleased hook; hosted shops forward the amount to the
-// owner wallet there. scheduleRelease is used only with ENABLE_HSS=1 when Levly holds HBAR.
+// core.submit with the product's deliverable. Released events paying a seller (from its own
+// release receipt, or seen later in the event stream when someone else released) are passed to
+// the seller's onReleased hook; hosted shops forward the amount to the owner wallet there.
+//
+// Releases on Hedera go through the Hedera Schedule Service (HIP-1215): once a book holds a
+// completed sale, the book's seller calls Levly.scheduleRelease(bookId) once per releaseAt
+// cluster (the latest releaseAt of the book's live sales, which is what the contract
+// schedules), and the network itself executes release(bookId) one second after it. Levly pays
+// for the scheduled call, so before scheduling the watcher tops Levly up (from the main seller
+// key, within a cap) when it holds less than HSS_MIN_LEVLY_HBAR. On by default on Hedera chains;
+// ENABLE_HSS=0 turns it off. The 30 s fallback loop still calls release, but for sales covered by
+// a successful schedule it waits until HSS_FALLBACK_DELAY seconds (default 60) after the
+// scheduled time, so the network normally releases first. Released events whose transaction
+// was not sent by one of this process's keys are recorded as network (scheduled) releases.
 
-import { decodeEventLog, getAddress, type Address, type Hex, type TransactionReceipt } from "viem";
-import { bookIdOf, coreAbi, levlyAbi, readBook } from "levly-sdk";
+import { decodeEventLog, getAddress, parseEther, type Address, type Hex, type TransactionReceipt } from "viem";
+import { bookIdOf, coreAbi, levlyAbi, readBook, type Sale } from "levly-sdk";
 import { chainNow, type EventSource, type LevlyInfo, type Signer } from "../chain";
 import type { Product, ProductSource } from "./products";
 
@@ -34,13 +43,100 @@ export type WatcherOptions = {
   /** Single-seller form (kept for callers that run one seller). */
   signer?: Signer;
   catalog?: ProductSource;
+  /** Forces scheduled releases on (true) or leaves the choice to `hss` / the environment. */
   enableHss?: boolean;
+  hss?: Partial<HssSettings>;
+  /** Mirror node, to classify Released transactions by sender (default MIRROR_URL). */
+  mirrorUrl?: string;
+  env?: Record<string, string | undefined>;
   pollMs?: number;
   releaseMs?: number;
   log?: (line: string) => void;
 };
 
 type BookEntry = { tenant: Tenant; product: Product };
+
+/** HTS/HSS response code for SUCCESS. */
+export const HSS_SUCCESS = 22n;
+
+export type HssSettings = {
+  enabled: boolean;
+  /** Levly balance (wei, 18 decimals) under which it is topped up before scheduling. */
+  minLevlyBalance: bigint;
+  /** Amount of one top-up (wei). */
+  topUpAmount: bigint;
+  /** Total top-ups this process may send (wei). */
+  topUpCap: bigint;
+  /** Balance the top-up sender keeps for its own gas (wei). */
+  senderReserve: bigint;
+  /** Seconds after the scheduled time before the fallback loop releases a covered sale. */
+  fallbackDelay: number;
+};
+
+const OFF_VALUES = ["0", "false", "no", "off"];
+
+/** Scheduled releases: on by default on Hedera (chain 295 or 296), off elsewhere or with ENABLE_HSS=0. */
+export function hssSettings(chainId: number, env: Record<string, string | undefined> = {}, over: Partial<HssSettings> = {}): HssSettings {
+  const hedera = chainId === 295 || chainId === 296;
+  const flag = env.ENABLE_HSS?.trim().toLowerCase();
+  const hbar = (name: string, d: string) => parseEther(env[name]?.trim() || d);
+  return {
+    enabled: hedera && !(flag && OFF_VALUES.includes(flag)),
+    minLevlyBalance: hbar("HSS_MIN_LEVLY_HBAR", "4"),
+    topUpAmount: hbar("HSS_TOPUP_HBAR", "5"),
+    topUpCap: hbar("HSS_TOPUP_CAP_HBAR", "20"),
+    senderReserve: hbar("HSS_SENDER_RESERVE_HBAR", "2"),
+    fallbackDelay: Number(env.HSS_FALLBACK_DELAY?.trim() || 60),
+    ...over,
+  };
+}
+
+/** The releaseAt cluster `scheduleRelease` would schedule now: latest releaseAt of Pending or Completed sales. */
+export function releaseCluster(sales: Sale[]): bigint {
+  let latest = 0n;
+  for (const s of sales) if ((s.status === "Pending" || s.status === "Completed") && s.releaseAt > latest) latest = s.releaseAt;
+  return latest;
+}
+
+/**
+ * Whether to call scheduleRelease for a book now: it holds a completed sale, its cluster is
+ * still in the future, and that cluster was not scheduled yet. Returns the time the network
+ * will run release (cluster + 1) or null.
+ */
+export function scheduleDecision(sales: Sale[], now: bigint, scheduledAts: Iterable<bigint>): bigint | null {
+  if (!sales.some((s) => s.status === "Completed")) return null;
+  const latest = releaseCluster(sales);
+  if (latest === 0n || latest + 1n <= now) return null;
+  const at = latest + 1n;
+  for (const a of scheduledAts) if (a === at) return null;
+  return at;
+}
+
+/**
+ * Whether the fallback loop should call release now: a completed sale is past releaseAt and,
+ * when a successful schedule covers it (scheduled at or after releaseAt + 1), also past the
+ * scheduled time plus `delay` seconds.
+ */
+export function fallbackDue(sales: Sale[], now: bigint, scheduledAts: Iterable<bigint>, delay: number): boolean {
+  const ats = [...scheduledAts].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return sales.some((s) => {
+    if (s.status !== "Completed" || s.releaseAt >= now) return false;
+    const cover = ats.find((a) => a >= s.releaseAt + 1n);
+    return cover === undefined || now > cover + BigInt(delay);
+  });
+}
+
+/** Top-up needed before scheduling, or 0 when Levly holds enough or the cap is reached. */
+export function topUpAmount(levlyBalance: bigint, sent: bigint, s: Pick<HssSettings, "minLevlyBalance" | "topUpAmount" | "topUpCap">): bigint {
+  if (levlyBalance >= s.minLevlyBalance) return 0n;
+  const room = s.topUpCap - sent;
+  if (room <= 0n) return 0n;
+  return s.topUpAmount < room ? s.topUpAmount : room;
+}
+
+export type ScheduleRecord = { bookId: Hex; at: string; responseCode: string; hash?: Hex; seenInStream?: boolean; recordedAt: number };
+export type NetworkRelease = { bookId: Hex; jobId: string; txHash: Hex; from?: Address; scheduled: boolean; at: number };
+export type TopUpRecord = { from: Address; amount: string; hash: Hex; at: number };
 
 /** Released events in a receipt that pay `seller`. */
 export function releasedIn(receipt: TransactionReceipt, levly: Address, seller: Address): ReleasedPayout[] {
@@ -65,7 +161,16 @@ export class Watcher {
   readonly released: Hex[] = [];
   private readonly toSubmit = new Map<bigint, { tenant: Tenant; deliverable: Hex }>();
   private readonly liveBooks = new Map<Hex, Tenant>();
-  private readonly scheduled = new Set<Hex>();
+  /** bookId -> scheduled times (cluster + 1) with a successful schedule. */
+  private readonly scheduledAt = new Map<Hex, Set<bigint>>();
+  private readonly schedules: ScheduleRecord[] = [];
+  private readonly releaseEvents = new Map<string, { bookId: Hex; jobId: bigint; txHash: Hex; at: number }>();
+  private readonly networkReleases = new Map<string, NetworkRelease>();
+  private readonly txSenders = new Map<string, Address | null>();
+  private readonly topUps: TopUpRecord[] = [];
+  private topUpSent = 0n;
+  private fallbackReleases = 0;
+  readonly hss: HssSettings;
   private readonly payoutsSeen = new Set<string>();
   private timers: ReturnType<typeof setInterval>[] = [];
   private busy = { poll: false, release: false };
@@ -74,6 +179,85 @@ export class Watcher {
   constructor(private readonly o: WatcherOptions) {
     this.log = o.log ?? ((l) => console.log(`[watcher] ${l}`));
     if (!o.tenants && !(o.signer && o.catalog)) throw new Error("Watcher needs tenants or signer and catalog");
+    const env = o.env ?? process.env;
+    this.hss = hssSettings(o.info.chainId, env, o.enableHss ? { enabled: true, ...o.hss } : o.hss);
+  }
+
+  private scheduledFor(bookId: Hex): Set<bigint> {
+    const k = bookId.toLowerCase() as Hex;
+    let set = this.scheduledAt.get(k);
+    if (!set) {
+      set = new Set();
+      this.scheduledAt.set(k, set);
+    }
+    return set;
+  }
+
+  /** Records a ReleaseScheduled outcome (from our receipt or from the event stream). */
+  private noteSchedule(bookId: Hex, at: bigint, responseCode: bigint, hash: Hex | undefined, fromStream: boolean): void {
+    const ok = responseCode === HSS_SUCCESS;
+    if (ok) this.scheduledFor(bookId).add(at);
+    const known = this.schedules.find((r) => r.bookId.toLowerCase() === bookId.toLowerCase() && r.at === at.toString() && (!hash || !r.hash || r.hash === hash));
+    if (known) {
+      if (fromStream) known.seenInStream = true;
+      if (hash && !known.hash) known.hash = hash;
+      return;
+    }
+    this.schedules.push({ bookId, at: at.toString(), responseCode: responseCode.toString(), hash, seenInStream: fromStream, recordedAt: Math.floor(Date.now() / 1000) });
+  }
+
+  /** Addresses of every key this watcher sends with. */
+  private ourKeys(): Set<string> {
+    return new Set(this.tenants().map((t) => t.signer.account.address.toLowerCase()));
+  }
+
+  /** Sender of a transaction from the mirror node (null when unknown). */
+  private async senderOf(hash: Hex): Promise<Address | null> {
+    if (this.txSenders.has(hash)) return this.txSenders.get(hash)!;
+    const mirror = this.o.mirrorUrl ?? (this.o.env ?? process.env).MIRROR_URL;
+    if (!mirror) return null;
+    try {
+      const res = await fetch(`${mirror.replace(/\/+$/, "")}/contracts/results/${hash}`);
+      if (!res.ok) return null;
+      const j = (await res.json()) as { from?: string };
+      const from = j.from && /^0x[0-9a-fA-F]{40}$/.test(j.from) ? getAddress(j.from) : null;
+      this.txSenders.set(hash, from);
+      return from;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Classifies Released transactions not sent by this process: network (scheduled) releases. */
+  private async classifyReleases(): Promise<void> {
+    const ours = new Set(this.released.map((h) => h.toLowerCase()));
+    const keys = this.ourKeys();
+    for (const [k, ev] of this.releaseEvents) {
+      if (this.networkReleases.has(k) || ours.has(ev.txHash.toLowerCase())) continue;
+      const from = await this.senderOf(ev.txHash);
+      if (from && keys.has(from.toLowerCase())) continue;
+      const scheduled = from ? getAddress(from) === getAddress(this.o.info.levly) || !keys.has(from.toLowerCase()) : true;
+      this.networkReleases.set(k, { bookId: ev.bookId, jobId: ev.jobId.toString(), txHash: ev.txHash, from: from ?? undefined, scheduled, at: ev.at });
+      this.log(`network release of book ${ev.bookId} job ${ev.jobId} in ${ev.txHash}${from ? ` (from ${from})` : ""}`);
+    }
+  }
+
+  /** Scheduled-release statistics for the seller's status output. */
+  stats() {
+    const ours = new Set(this.released.map((h) => h.toLowerCase()));
+    return {
+      submitted: this.submitted.size,
+      released: this.released.length,
+      hss: {
+        enabled: this.hss.enabled,
+        fallbackDelay: this.hss.fallbackDelay,
+        schedules: this.schedules.map((r) => ({ ...r })),
+        networkReleases: [...this.networkReleases.values()].filter((r) => !ours.has(r.txHash.toLowerCase())).map((r) => ({ ...r })),
+        fallbackReleases: this.fallbackReleases,
+        topUps: this.topUps.map((t) => ({ ...t })),
+        topUpTotal: this.topUpSent.toString(),
+      },
+    };
   }
 
   tenants(): Tenant[] {
@@ -109,7 +293,16 @@ export class Watcher {
           if (!entry) continue;
           this.liveBooks.set(bookId, entry.tenant);
           if (!this.submitted.has(ev.args.jobId.toString())) this.toSubmit.set(ev.args.jobId, { tenant: entry.tenant, deliverable: entry.product.deliverable });
+        } else if (ev.eventName === "ReleaseScheduled") {
+          const a = ev.args as { bookId: Hex; at: bigint; responseCode: bigint };
+          this.noteSchedule(a.bookId, BigInt(a.at), BigInt(a.responseCode), ev.transactionHash, true);
         } else if (ev.eventName === "Released") {
+          this.releaseEvents.set(`${ev.transactionHash}:${ev.args.jobId}`, {
+            bookId: ev.args.bookId,
+            jobId: ev.args.jobId,
+            txHash: ev.transactionHash,
+            at: ev.timestampSeconds,
+          });
           const tenant = this.tenantOf(ev.args.seller);
           if (!tenant?.onReleased) continue;
           payouts.push({ tenant, payout: { bookId: ev.args.bookId, jobId: ev.args.jobId, seller: getAddress(ev.args.seller), amount: ev.args.amount, txHash: ev.transactionHash } });
@@ -124,6 +317,7 @@ export class Watcher {
         }
       }
       for (const { tenant, payout } of payouts) await this.payout(tenant, payout);
+      if (this.hss.enabled) await this.classifyReleases();
     } finally {
       this.busy.poll = false;
     }
@@ -177,13 +371,18 @@ export class Watcher {
           continue;
         }
         this.liveBooks.set(bookId, tenant);
-        if (this.o.enableHss && !this.scheduled.has(bookId)) await this.schedule(signer, bookId);
-        const due = book.sales.some((s) => s.status === "Completed" && s.releaseAt < now);
+        const scheduled = this.scheduledFor(bookId);
+        if (this.hss.enabled) {
+          const at = scheduleDecision(book.sales, now, scheduled);
+          if (at !== null) await this.schedule(tenant, bookId, at);
+        }
+        const due = this.hss.enabled ? fallbackDue(book.sales, now, scheduled, this.hss.fallbackDelay) : book.sales.some((s) => s.status === "Completed" && s.releaseAt < now);
         if (!due) continue;
         try {
           const { hash, receipt } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "release", args: [bookId] });
           this.released.push(hash);
-          this.log(`released book ${bookId} in ${hash}`);
+          if (this.hss.enabled) this.fallbackReleases++;
+          this.log(`released book ${bookId} in ${hash}${this.hss.enabled ? " (fallback)" : ""}`);
           for (const p of releasedIn(receipt, info.levly, signer.account.address)) await this.payout(tenant, p);
         } catch (err) {
           this.log(`release ${bookId} failed: ${(err as Error).message.split("\n")[0]}`);
@@ -194,14 +393,65 @@ export class Watcher {
     }
   }
 
-  private async schedule(signer: Signer, bookId: Hex): Promise<void> {
+  /** Main seller key (the first tenant), which pays Levly's top-ups. */
+  private topUpSigner(): Signer | undefined {
+    return this.tenants()[0]?.signer;
+  }
+
+  /** Tops Levly up when it holds less than the minimum. Returns Levly's balance afterwards. */
+  private async ensureLevlyHbar(signer: Signer): Promise<bigint> {
     const { info } = this.o;
-    const balance = await signer.publicClient.getBalance({ address: info.levly });
-    if (balance === 0n) return;
+    let balance = await signer.publicClient.getBalance({ address: info.levly });
+    const amount = topUpAmount(balance, this.topUpSent, this.hss);
+    if (amount === 0n) return balance;
+    const from = this.topUpSigner() ?? signer;
+    const own = await from.publicClient.getBalance({ address: from.account.address });
+    if (own < amount + this.hss.senderReserve) {
+      this.log(`Levly holds ${balance} wei; top-up skipped: ${from.account.address} holds too little`);
+      return balance;
+    }
     try {
-      const { hash } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "scheduleRelease", args: [bookId] });
-      this.scheduled.add(bookId);
-      this.log(`scheduled release of ${bookId} in ${hash}`);
+      const gasPrice = ((await from.publicClient.getGasPrice()) * 12n) / 10n;
+      const hash = await from.wallet.sendTransaction({ account: from.account, chain: from.chain, to: info.levly, value: amount, gas: 100_000n, gasPrice });
+      this.topUpSent += amount;
+      const receipt = await from.publicClient.waitForTransactionReceipt({ hash, timeout: 120_000 });
+      if (receipt.status !== "success") throw new Error(`top-up ${hash} reverted`);
+      this.topUps.push({ from: from.account.address, amount: amount.toString(), hash, at: Math.floor(Date.now() / 1000) });
+      this.log(`topped up Levly with ${amount} wei in ${hash}`);
+      balance = await signer.publicClient.getBalance({ address: info.levly });
+    } catch (err) {
+      this.log(`Levly top-up failed: ${(err as Error).message.split("\n")[0]}`);
+    }
+    return balance;
+  }
+
+  private async schedule(tenant: Tenant, bookId: Hex, at: bigint): Promise<void> {
+    const { info } = this.o;
+    const signer = tenant.signer;
+    try {
+      const balance = await this.ensureLevlyHbar(signer);
+      if (balance === 0n) {
+        this.log(`scheduleRelease ${bookId} skipped: Levly holds no HBAR`);
+        return;
+      }
+      const { hash, receipt } = await signer.tx.send({ address: info.levly, abi: levlyAbi, functionName: "scheduleRelease", args: [bookId] });
+      let code: bigint | null = null;
+      let when = at;
+      for (const l of receipt.logs) {
+        if (getAddress(l.address) !== getAddress(info.levly)) continue;
+        try {
+          const ev = decodeEventLog({ abi: levlyAbi, data: l.data, topics: l.topics, strict: true });
+          if (ev.eventName !== "ReleaseScheduled") continue;
+          const a = ev.args as { at: bigint; responseCode: bigint };
+          code = BigInt(a.responseCode);
+          when = BigInt(a.at);
+        } catch {
+          // other event
+        }
+      }
+      // No ReleaseScheduled event: the contract has no schedule service (returns 0 early).
+      this.noteSchedule(bookId, when, code ?? 0n, hash, false);
+      this.log(`scheduleRelease ${bookId} at ${when} in ${hash}: response ${code ?? "none"}`);
     } catch (err) {
       this.log(`scheduleRelease ${bookId} failed: ${(err as Error).message.split("\n")[0]}`);
     }
