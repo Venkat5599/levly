@@ -1,0 +1,391 @@
+// Seller agent HTTP server (Seller protocol, JSON) and its watcher.
+//
+//   bun run seller   (env: HEDERA_RPC_URL, MIRROR_URL, SELLER_PRIVATE_KEY, SELLER_ENS_NAME,
+//                     SELLER_PORT, LEVLY_DIRECTORY or SEPOLIA_RPC_URL, SELLER_POLICY, LLM_*)
+//
+// Routes: GET /health, GET /products, GET /offer/:product, POST /negotiate, POST /quote,
+// POST /jobs, GET /deliverables/:jobId, POST /direct.
+
+import {
+  decodeEventLog,
+  encodeAbiParameters,
+  formatUnits,
+  getAddress,
+  isAddress,
+  isHex,
+  recoverMessageAddress,
+  type Address,
+  type Hex,
+  type TransactionReceipt,
+} from "viem";
+
+import { coreAbi, directoryFromEnv, erc20Abi, fromWire, levlyAbi, levlyDomain, signQuote, toWire, type SignedQuote } from "levly-sdk";
+import { connectSigner, eventSourceFor, levlyStart, readLevlyInfo, safeIssuedAt, sepoliaClient, type LevlyInfo, type Signer } from "../chain";
+import { sellerConfig, TOKEN_DECIMALS, type Env } from "../config";
+import { llmFromEnv } from "../llm";
+import { fixedPolicy, isMode, llmPolicy, type Mode, type PricingPolicy, type Turn } from "./policy";
+import { Catalog, type Product } from "./products";
+import { Watcher } from "./watcher";
+
+export const MAX_BUYER_MESSAGES = 6;
+export const QUOTE_LIFETIME = 300;
+
+const JOB_OPEN = 0;
+const JOB_SUBMITTED = 2;
+const JOB_COMPLETED = 3;
+
+export type Session = {
+  id: string;
+  buyer: Address;
+  product: Product;
+  mode: Mode;
+  transcript: Turn[];
+  buyerMessages: number;
+  lastOffer: bigint | null;
+  quotes: SignedQuote[];
+  jobs: Set<string>;
+};
+
+export type SellerAppOptions = {
+  signer: Signer;
+  info: LevlyInfo;
+  catalog: Catalog;
+  policy: PricingPolicy;
+  sellerName: string;
+  log?: (line: string) => void;
+};
+
+class HttpError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+const human = (v: bigint) => formatUnits(v, TOKEN_DECIMALS);
+
+export const QUOTE_ABI_PARAMS = [
+  {
+    type: "tuple",
+    components: [
+      { name: "seller", type: "address" },
+      { name: "buyer", type: "address" },
+      { name: "deliverable", type: "bytes32" },
+      { name: "price", type: "uint256" },
+      { name: "issuedAt", type: "uint64" },
+      { name: "expiresAt", type: "uint64" },
+      { name: "nonce", type: "uint256" },
+    ],
+  },
+  { type: "bytes" },
+] as const;
+
+/** `abi.encode(quote, signature)`, the setBudget optParams Levly decodes. */
+export function encodeQuoteParams(signed: SignedQuote): Hex {
+  return encodeAbiParameters(QUOTE_ABI_PARAMS, [signed.quote, signed.signature]);
+}
+
+export function randomNonce(): bigint {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return BigInt(`0x${Buffer.from(b).toString("hex")}`);
+}
+
+export function deliverableMessage(jobId: bigint | string): string {
+  return `levly:deliverable:${jobId}`;
+}
+
+async function body<T>(req: Request): Promise<T> {
+  try {
+    return (await req.json()) as T;
+  } catch {
+    throw new HttpError(400, "bad_json", "request body must be JSON");
+  }
+}
+
+function needAddress(v: unknown, field: string): Address {
+  if (typeof v !== "string" || !isAddress(v, { strict: false })) throw new HttpError(400, "bad_request", `${field} must be an address`);
+  return getAddress(v);
+}
+
+function needJobId(v: unknown): bigint {
+  if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return BigInt(v);
+  if (typeof v === "string" && /^[1-9][0-9]*$/.test(v)) return BigInt(v);
+  throw new HttpError(400, "bad_request", "jobId must be a positive integer");
+}
+
+type CoreJob = {
+  client: Address;
+  status: number;
+  provider: Address;
+  expiredAt: number;
+  evaluator: Address;
+  hook: Address;
+  budget: bigint;
+};
+
+export function createSellerApp(o: SellerAppOptions) {
+  const { signer, info, catalog, policy } = o;
+  const me = signer.account.address;
+  const domain = levlyDomain(info.chainId, info.levly);
+  const sessions = new Map<string, Session>();
+  const usedDirect = new Set<string>();
+  const log = o.log ?? ((l: string) => console.log(`[seller] ${l}`));
+  const ttl = Math.min(QUOTE_LIFETIME, info.maxQuoteTtl);
+
+  async function sign(session: Session, price: bigint): Promise<SignedQuote> {
+    const issuedAt = BigInt(await safeIssuedAt(signer.publicClient));
+    const signed = await signQuote(signer.account, domain, {
+      seller: me,
+      buyer: session.buyer,
+      deliverable: session.product.deliverable,
+      price,
+      issuedAt,
+      expiresAt: issuedAt + BigInt(ttl),
+      nonce: randomNonce(),
+    });
+    session.quotes.push(signed);
+    return signed;
+  }
+
+  async function getJob(jobId: bigint): Promise<CoreJob> {
+    const j = (await signer.publicClient.readContract({ address: info.core, abi: coreAbi, functionName: "getJob", args: [jobId] })) as CoreJob;
+    return { ...j, status: Number(j.status), expiredAt: Number(j.expiredAt) };
+  }
+
+  function session(id: unknown): Session {
+    const s = typeof id === "string" ? sessions.get(id) : undefined;
+    if (!s) throw new HttpError(404, "unknown_session", "no such session");
+    return s;
+  }
+
+  function offerView(p: Product) {
+    return {
+      product: p.label,
+      title: p.title,
+      summary: p.summary,
+      deliverable: p.deliverable,
+      listPrice: human(p.listPrice),
+      token: info.token,
+      chainId: info.chainId,
+      levly: info.levly,
+      seller: me,
+    };
+  }
+
+  async function negotiate(req: Request) {
+    const b = await body<{ sessionId?: string; buyer?: string; product?: string; message?: string; mode?: string }>(req);
+    if (typeof b.message !== "string" || !b.message.trim()) throw new HttpError(400, "bad_request", "message is required");
+    if (b.message.length > 2000) throw new HttpError(400, "bad_request", "message is too long");
+    let s: Session;
+    if (b.sessionId) {
+      s = session(b.sessionId);
+      if (b.buyer && needAddress(b.buyer, "buyer") !== s.buyer) throw new HttpError(403, "wrong_buyer", "session belongs to another buyer");
+    } else {
+      const mode = b.mode ?? "on-unaware";
+      if (!isMode(mode)) throw new HttpError(400, "bad_request", "mode must be off, on-unaware or on-aware");
+      const product = typeof b.product === "string" ? catalog.get(b.product) : undefined;
+      if (!product) throw new HttpError(404, "unknown_product", "no such product");
+      s = {
+        id: crypto.randomUUID(),
+        buyer: needAddress(b.buyer, "buyer"),
+        product,
+        mode,
+        transcript: [],
+        buyerMessages: 0,
+        lastOffer: null,
+        quotes: [],
+        jobs: new Set(),
+      };
+      sessions.set(s.id, s);
+    }
+    if (s.buyerMessages >= MAX_BUYER_MESSAGES) throw new HttpError(429, "session_limit", `at most ${MAX_BUYER_MESSAGES} buyer messages per session`);
+    s.buyerMessages++;
+    s.transcript.push({ from: "buyer", text: b.message });
+    const decision = await policy.respond({ product: s.product, mode: s.mode, transcript: s.transcript });
+    const turn: Turn = { from: "seller", text: decision.reply };
+    const out: Record<string, unknown> = { sessionId: s.id, reply: decision.reply };
+    if (decision.offer !== null) {
+      s.lastOffer = decision.offer;
+      turn.offer = human(decision.offer);
+      out.offer = turn.offer;
+      if (s.mode !== "off") out.quote = toWire(await sign(s, decision.offer));
+    }
+    s.transcript.push(turn);
+    return json(200, out);
+  }
+
+  async function quote(req: Request) {
+    const b = await body<{ sessionId?: string }>(req);
+    const s = session(b.sessionId);
+    if (s.mode === "off") throw new HttpError(400, "mode_off", "no signed quotes in mode off");
+    if (s.lastOffer === null) throw new HttpError(400, "no_offer", "no offer in this session yet");
+    return json(200, { sessionId: s.id, offer: human(s.lastOffer), quote: toWire(await sign(s, s.lastOffer)) });
+  }
+
+  async function jobs(req: Request) {
+    const b = await body<{ sessionId?: string; jobId?: unknown; quote?: unknown }>(req);
+    const s = session(b.sessionId);
+    if (s.mode === "off") throw new HttpError(400, "mode_off", "mode off uses POST /direct");
+    const jobId = needJobId(b.jobId);
+    if (s.jobs.has(jobId.toString())) throw new HttpError(409, "job_known", "job already handled");
+    let chosen = s.quotes[s.quotes.length - 1];
+    if (b.quote !== undefined) {
+      let wanted: SignedQuote;
+      try {
+        wanted = fromWire(b.quote);
+      } catch (err) {
+        throw new HttpError(400, "bad_quote", (err as Error).message);
+      }
+      const found = s.quotes.find((q) => q.quote.nonce === wanted.quote.nonce && q.signature === wanted.signature);
+      if (!found) throw new HttpError(400, "unknown_quote", "quote was not issued in this session");
+      chosen = found;
+    }
+    if (!chosen) throw new HttpError(400, "no_quote", "no quote in this session");
+    let use: SignedQuote = chosen;
+
+    const job = await getJob(jobId);
+    const now = await safeIssuedAt(signer.publicClient);
+    if (getAddress(job.client) !== s.buyer) throw new HttpError(403, "wrong_client", "job client is not the session buyer");
+    if (getAddress(job.provider) !== me) throw new HttpError(400, "wrong_provider", "job provider is not this seller");
+    if (getAddress(job.hook) !== info.levly || getAddress(job.evaluator) !== info.levly) throw new HttpError(400, "not_levly_job", "job hook and evaluator must be Levly");
+    if (job.status !== JOB_OPEN) throw new HttpError(400, "wrong_status", "job is not open");
+    if (job.expiredAt < now + info.ackTimeout + 3600 + 120) throw new HttpError(400, "job_too_short", "job expires too soon");
+    s.jobs.add(jobId.toString());
+
+    try {
+      if (BigInt(now) + 20n > use.quote.expiresAt) use = await sign(s, use.quote.price);
+      const budget = await signer.tx.send({
+        address: info.core,
+        abi: coreAbi,
+        functionName: "setBudget",
+        args: [jobId, info.token, use.quote.price, encodeQuoteParams(use)],
+      });
+      const receiver = await signer.tx.send({ address: info.core, abi: coreAbi, functionName: "setPayoutReceiver", args: [jobId, info.levly] });
+      log(`job ${jobId}: setBudget ${human(use.quote.price)} in ${budget.hash}`);
+      return json(200, { jobId: jobId.toString(), setBudgetTx: budget.hash, setPayoutReceiverTx: receiver.hash, quote: toWire(use) });
+    } catch (err) {
+      s.jobs.delete(jobId.toString());
+      throw new HttpError(502, "chain_error", (err as Error).message.split("\n")[0]!);
+    }
+  }
+
+  async function deliverable(req: Request, rawJobId: string) {
+    const jobId = needJobId(rawJobId);
+    const auth = req.headers.get("x-levly-auth");
+    if (!auth || !isHex(auth)) throw new HttpError(401, "auth_required", "x-levly-auth signature required");
+    const job = await getJob(jobId);
+    let who: Address;
+    try {
+      who = await recoverMessageAddress({ message: deliverableMessage(jobId), signature: auth as Hex });
+    } catch {
+      throw new HttpError(401, "bad_auth", "x-levly-auth does not recover");
+    }
+    if (getAddress(job.client) !== who) throw new HttpError(403, "not_buyer", "signature is not from the job client");
+    if (getAddress(job.provider) !== me) throw new HttpError(404, "unknown_job", "job is not for this seller");
+    if (job.status !== JOB_SUBMITTED && job.status !== JOB_COMPLETED) throw new HttpError(409, "not_submitted", "job is not submitted yet");
+    const q = (await signer.publicClient.readContract({ address: info.levly, abi: levlyAbi, functionName: "quoteOf", args: [jobId] })) as { deliverable: Hex };
+    const product = catalog.byDeliverable(q.deliverable);
+    if (!product) throw new HttpError(404, "unknown_product", "no product for this deliverable");
+    return new Response(new Blob([product.bytes]), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-levly-deliverable": product.deliverable } });
+  }
+
+  async function direct(req: Request) {
+    const b = await body<{ sessionId?: string; txHash?: string }>(req);
+    const s = session(b.sessionId);
+    if (s.mode !== "off") throw new HttpError(400, "mode_on", "POST /direct is for mode off");
+    if (s.lastOffer === null) throw new HttpError(400, "no_offer", "no offer in this session");
+    if (typeof b.txHash !== "string" || !isHex(b.txHash) || b.txHash.length !== 66) throw new HttpError(400, "bad_request", "txHash must be a transaction hash");
+    const hash = b.txHash.toLowerCase() as Hex;
+    if (usedDirect.has(hash)) throw new HttpError(409, "payment_reused", "payment already used");
+    let receipt: TransactionReceipt;
+    try {
+      receipt = await signer.publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
+    } catch {
+      throw new HttpError(400, "payment_invalid", "payment transaction not found");
+    }
+    if (receipt.status !== "success") throw new HttpError(400, "payment_invalid", "payment reverted");
+    const paid = receipt.logs.some((l) => {
+      if (getAddress(l.address) !== info.token) return false;
+      try {
+        const ev = decodeEventLog({ abi: erc20Abi, data: l.data, topics: l.topics, strict: true });
+        if (ev.eventName !== "Transfer") return false;
+        const a = ev.args as { from: Address; to: Address; value: bigint };
+        return getAddress(a.from) === s.buyer && getAddress(a.to) === me && a.value >= s.lastOffer!;
+      } catch {
+        return false;
+      }
+    });
+    if (!paid) throw new HttpError(400, "payment_invalid", "no transfer of the agreed price from the buyer to the seller");
+    usedDirect.add(hash);
+    log(`direct sale of ${s.product.label} at ${human(s.lastOffer)} in ${hash}`);
+    return new Response(new Blob([s.product.bytes]), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-levly-deliverable": s.product.deliverable } });
+  }
+
+  async function route(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    const p = url.pathname.replace(/\/+$/, "") || "/";
+    if (req.method === "GET" && p === "/health") return json(200, { ok: true, seller: me, name: o.sellerName, chainId: info.chainId, levly: info.levly, policy: policy.name });
+    if (req.method === "GET" && p === "/products") return json(200, { products: catalog.all().map(offerView) });
+    const offerMatch = p.match(/^\/offer\/([A-Za-z0-9._-]+)$/);
+    if (req.method === "GET" && offerMatch) {
+      const product = catalog.get(offerMatch[1]!);
+      if (!product) throw new HttpError(404, "unknown_product", "no such product");
+      return json(200, offerView(product));
+    }
+    const delMatch = p.match(/^\/deliverables\/([0-9]+)$/);
+    if (req.method === "GET" && delMatch) return deliverable(req, delMatch[1]!);
+    if (req.method === "POST" && p === "/negotiate") return negotiate(req);
+    if (req.method === "POST" && p === "/quote") return quote(req);
+    if (req.method === "POST" && p === "/jobs") return jobs(req);
+    if (req.method === "POST" && p === "/direct") return direct(req);
+    throw new HttpError(404, "not_found", "unknown route");
+  }
+
+  async function handler(req: Request): Promise<Response> {
+    try {
+      return await route(req);
+    } catch (err) {
+      if (err instanceof HttpError) return json(err.status, { error: err.code, message: err.message });
+      log(`error: ${(err as Error).message.split("\n")[0]}`);
+      return json(500, { error: "internal", message: "internal error" });
+    }
+  }
+
+  return { handler, sessions };
+}
+
+export async function startSeller(env: Env = process.env) {
+  const cfg = sellerConfig(env);
+  const signer = await connectSigner(cfg.chain.rpcUrl, cfg.key);
+  const sepolia = cfg.directory.sepoliaRpcUrl ? sepoliaClient(cfg.directory.sepoliaRpcUrl) : undefined;
+  const directory = directoryFromEnv(cfg.directory.setting, sepolia);
+  const self = await directory.seller(cfg.ensName);
+  if (self.signer !== signer.account.address) {
+    throw new Error(`addr(60) of ${cfg.ensName} is ${self.signer}, but SELLER_PRIVATE_KEY is ${signer.account.address}; buyers would refuse every quote`);
+  }
+  const info = await readLevlyInfo(signer.publicClient, self.levly);
+  if (info.chainId !== signer.chain.id) throw new Error("chain mismatch");
+  const catalog = new Catalog(cfg.productsDir);
+  const policy = cfg.policy === "fixed" ? fixedPolicy() : llmPolicy(await llmFromEnv(env, signer, info.token));
+  const app = createSellerApp({ signer, info, catalog, policy, sellerName: cfg.ensName });
+  const start = await levlyStart(info.chainId, info.levly, cfg.chain.mirrorUrl);
+  const watcher = new Watcher({
+    signer,
+    info,
+    catalog,
+    source: eventSourceFor({ client: signer.publicClient, levly: info.levly, mirrorUrl: cfg.chain.mirrorUrl, start }),
+    enableHss: cfg.enableHss,
+    pollMs: cfg.pollMs,
+    releaseMs: cfg.releaseMs,
+  });
+  watcher.start();
+  const server = Bun.serve({ port: cfg.port, fetch: app.handler });
+  console.log(`[seller] ${cfg.ensName} (${signer.account.address}) on :${server.port}, chain ${info.chainId}, Levly ${info.levly}, policy ${policy.name}, ${catalog.all().length} products`);
+  return { server, watcher, app };
+}
+
+if (import.meta.main) {
+  await startSeller();
+}
