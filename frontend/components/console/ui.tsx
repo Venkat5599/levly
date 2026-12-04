@@ -1,11 +1,34 @@
-// Small server components shared by the console pages.
+// Server components shared by the console pages.
+import Link from "next/link";
 import type { Meta } from "@/lib/levly/types";
 import { accountUrl, contractUrl, short, time, txUrl } from "@/lib/levly/format";
+import { IconArrow, IconArrowUp, IconSearch } from "./icons";
 
-export function PageHead({ title, sub, meta }: { title: string; sub: string; meta?: Meta }) {
+export type Params = Record<string, string | string[] | undefined>;
+export const one = (p: Params, k: string): string => {
+  const v = p[k];
+  return (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+};
+
+/** Builds an href from a path and query values, dropping empty ones. */
+export function href(path: string, q: Record<string, string | undefined>): string {
+  const s = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v) s.set(k, v);
+  const str = s.toString();
+  return str ? `${path}?${str}` : path;
+}
+
+export const matches = (q: string, ...vals: (string | null | undefined)[]) => !q || vals.some((v) => v && v.toLowerCase().includes(q.toLowerCase()));
+
+export function PageHead({ title, sub, meta, back }: { title: string; sub: string; meta?: Meta; back?: { href: string; label: string } }) {
   return (
     <header className="cs-head">
-      <div>
+      <div className="cs-head-text">
+        {back && (
+          <Link href={back.href} className="cs-back">
+            {back.label}
+          </Link>
+        )}
         <h1 className="cs-title">{title}</h1>
         <p className="cs-sub">{sub}</p>
       </div>
@@ -25,16 +48,110 @@ export function StatusPill({ meta }: { meta: Meta }) {
   );
 }
 
+/** The big-numeral card. `chip.up` draws the mint delta chip; otherwise the chip is neutral. */
+export function StatCard({ label, value, unit, chip }: { label: string; value: string; unit?: string; chip?: { text: string; up: boolean } }) {
+  return (
+    <div className="cs-stat">
+      <div className="cs-stat-label">{label}</div>
+      <div className="cs-stat-row">
+        <span className="cs-stat-value">{value}</span>
+        {unit && <span className="cs-stat-unit">{unit}</span>}
+        {chip && (
+          <span className={chip.up ? "cs-chip cs-chip-up" : "cs-chip"}>
+            {chip.up && <IconArrowUp size={11} />}
+            {chip.text}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ReportLink({ to, label = "See report" }: { to: string; label?: string }) {
+  return (
+    <a className="cs-report" href={to} target="_blank" rel="noopener">
+      {label} <IconArrow size={15} />
+    </a>
+  );
+}
+
+/** Small list card next to the stat card; each row can switch the metric. */
+export function MetricList({ rows }: { rows: { label: string; value: string; href?: string; on?: boolean }[] }) {
+  return (
+    <div className="cs-metrics">
+      {rows.map((r) =>
+        r.href ? (
+          <Link key={r.label} href={r.href} className={r.on ? "cs-metric cs-metric-on" : "cs-metric"} scroll={false}>
+            <span>{r.label}</span>
+            <b>{r.value}</b>
+          </Link>
+        ) : (
+          <div key={r.label} className="cs-metric">
+            <span>{r.label}</span>
+            <b>{r.value}</b>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+export function SectionHead({ title, tabs, active }: { title: string; tabs: { key: string; label: string; href: string }[]; active: string }) {
+  return (
+    <div className="cs-section-head">
+      <h2 className="cs-section-title">{title}</h2>
+      <div className="cs-tabs" role="tablist">
+        {tabs.map((t) => (
+          <Link key={t.key} href={t.href} role="tab" aria-selected={t.key === active} className={t.key === active ? "cs-tab cs-tab-on" : "cs-tab"} scroll={false}>
+            {t.label}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** GET search form; hidden fields keep the current tab and metric. */
+export function SearchBox({ action, q, keep, placeholder = "Search" }: { action: string; q: string; keep?: Record<string, string | undefined>; placeholder?: string }) {
+  return (
+    <form action={action} method="get" className="cs-search" role="search">
+      <IconSearch size={17} />
+      {Object.entries(keep ?? {}).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+      <input type="search" name="q" defaultValue={q} placeholder={placeholder} aria-label={placeholder} />
+      {q && (
+        <Link className="cs-search-clear" href={href(action, keep ?? {})}>
+          Clear
+        </Link>
+      )}
+    </form>
+  );
+}
+
+/** The large light card that holds a table or an empty state. */
+export function Board({ children }: { children: React.ReactNode }) {
+  return (
+    <section className="cs-board">
+      <span className="cs-corner cs-corner-tl" aria-hidden="true"></span>
+      <span className="cs-corner cs-corner-bl" aria-hidden="true"></span>
+      {children}
+    </section>
+  );
+}
+
+export function Empty({ children }: { children: React.ReactNode }) {
+  return <div className="cs-empty">{children}</div>;
+}
+
 /** Shown instead of data when a setting is missing or a read failed. Names the missing pieces. */
 export function Disconnected({ meta, what }: { meta: Meta; what: string }) {
   const { missing, error } = meta.status;
   return (
-    <section className="cs-card cs-disconnected" role="status">
+    <div className="cs-disconnected" role="status">
       <div className="cs-disc-head">
         <span className="cs-disc-icon" aria-hidden="true">!</span>
         <div>
-          <h2 className="cs-h2">Disconnected</h2>
-          <p className="cs-muted">{what} cannot be read{missing.length ? " until these settings exist" : ""}. Testnet deployment in progress.</p>
+          <h3 className="cs-h3">Disconnected</h3>
+          <p className="cs-muted">{what} cannot be read{missing.length ? " until these settings exist" : ""}.</p>
         </div>
       </div>
       {missing.length > 0 && (
@@ -52,7 +169,7 @@ export function Disconnected({ meta, what }: { meta: Meta; what: string }) {
           <b>Read failed:</b> {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -84,32 +201,20 @@ export function Addr({ addr, contract }: { addr: string | null | undefined; cont
   );
 }
 
-export function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+export function Badge({ tone, children }: { tone: "ok" | "warn" | "bad" | "info" | "plain"; children: React.ReactNode }) {
   return (
-    <div className="cs-stat">
-      <div className="cs-stat-label">{label}</div>
-      <div className="cs-stat-value">
-        {value}
-        {unit && <span className="cs-stat-unit">{unit}</span>}
-      </div>
-    </div>
+    <span className={`cs-badge cs-badge-${tone}`}>
+      <i aria-hidden="true"></i>
+      {children}
+    </span>
   );
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="cs-empty">{children}</div>;
-}
-
-export function DeploymentLine({ meta }: { meta: Meta }) {
-  const d = meta.deployment;
-  if (!d) return null;
-  return (
-    <div className="cs-deploy">
-      <span>Levly <Addr addr={d.levly} contract /></span>
-      <span>Core <Addr addr={d.core} contract /></span>
-      <span>Token <Addr addr={d.token} contract /></span>
-      <span>Chain <b className="cs-mono">{d.chainId}</b></span>
-      {d.window > 0 && <span>Window <b className="cs-mono">{d.window} s</b></span>}
-    </div>
-  );
+export function statusTone(status: string): "ok" | "warn" | "bad" | "info" | "plain" {
+  const s = status.toLowerCase();
+  if (s === "completed") return "ok";
+  if (s === "pending") return "warn";
+  if (s === "dropped") return "bad";
+  if (s === "released") return "info";
+  return "plain";
 }
