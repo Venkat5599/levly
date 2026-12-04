@@ -91,6 +91,29 @@ export function consoleAgents(): { agents: Agent[]; invalid: string[] } {
   return { agents, invalid };
 }
 
+/**
+ * SELLER_BASE_URL: base URL of the hosted shop service. The console forwards shop requests only
+ * to this origin, and talks to a seller only when its ENS agent endpoint starts with it.
+ */
+export function sellerBaseUrl(): string | null {
+  const v = env("SELLER_BASE_URL");
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    return `${u.origin}${u.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/** True when `endpoint` is SELLER_BASE_URL itself or a path under it. */
+export function endpointAllowed(endpoint: string, base: string | null = sellerBaseUrl()): boolean {
+  if (!base) return false;
+  const e = endpoint.replace(/\/+$/, "");
+  return e === base || e.startsWith(`${base}/`);
+}
+
 export function ensSellers(): string[] {
   return (env("ENS_SELLERS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }

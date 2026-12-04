@@ -5,7 +5,7 @@
 import { cache } from "react";
 import { getAddress, type Address, type Hex } from "viem";
 import { type Deployment, productName, resolveProduct, resolveSeller } from "levly-sdk";
-import { ensSellers, hederaConfig, sepoliaClient } from "./config";
+import { endpointAllowed, ensSellers, hederaConfig, sellerBaseUrl, sepoliaClient } from "./config";
 
 export type MarketProduct = {
   label: string;
@@ -57,17 +57,43 @@ export function validSellerName(name: unknown): name is string {
   return typeof name === "string" && name.length <= 120 && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(name);
 }
 
+/**
+ * The seller a Buy or Prove page works with: `?shop=<label>` (a marketplace shop) or a full ENS
+ * name in `?shop` or the older `?seller`, and the product label from `?product`. Defaults to the
+ * first ENS_SELLERS name (alpha.levly.eth).
+ */
+export function pickSeller(shop: string, legacy: string, product: string): { name: string; label: string | null; product: string | null } {
+  const name = sellerNameOf(shop || legacy) ?? defaultSeller();
+  const m = name.match(/^([a-z0-9-]+)\.levly\.eth$/);
+  return { name, label: m ? m[1]! : null, product: /^[a-z0-9-]{1,63}$/.test(product) ? product : null };
+}
+
 export function defaultSeller(): string {
   return ensSellers()[0] ?? "alpha.levly.eth";
 }
 
-/** ENS records needed to talk to a seller. Throws when a record is missing. */
+/** Turns a shop label ("archnotes") or a full ENS name into the seller's ENS name. */
+export function sellerNameOf(shop: string): string | null {
+  const v = shop.trim().toLowerCase();
+  if (/^[a-z0-9-]{1,63}$/.test(v)) return `${v}.levly.eth`;
+  return validSellerName(v) ? v : null;
+}
+
+/**
+ * ENS records needed to talk to a seller. Throws when a record is missing, or when the
+ * agent-endpoint[web] record is not under SELLER_BASE_URL (the proxy routes never forward to
+ * any other origin).
+ */
 export function sellerRecords(name: string): Promise<{ name: string; endpoint: string; signer: Address; levly: Address }> {
   return cached(`seller:${name.toLowerCase()}`, async () => {
     const client = sepoliaClient();
     if (!client) throw new Error("SEPOLIA_RPC_URL is not set");
+    const base = sellerBaseUrl();
+    if (!base) throw new Error("SELLER_BASE_URL is not set, so the console does not contact seller agents");
     const r = await resolveSeller(client, name);
-    return { name: r.name, endpoint: r.endpoint.replace(/\/+$/, ""), signer: getAddress(r.signer), levly: getAddress(r.levly) };
+    const endpoint = r.endpoint.replace(/\/+$/, "");
+    if (!endpointAllowed(endpoint, base)) throw new Error(`the agent endpoint in ENS for ${r.name} is not on the Levly seller service, so the console will not contact it`);
+    return { name: r.name, endpoint, signer: getAddress(r.signer), levly: getAddress(r.levly) };
   });
 }
 
@@ -99,7 +125,7 @@ export const loadMarket = cache(function loadMarket(name: string): Promise<Marke
     const d = cfg?.deployment ?? null;
     const deployment = d ? deploymentView(d) : null;
     const client = sepoliaClient();
-    const missing = [...status.missing, ...(client ? [] : ["SEPOLIA_RPC_URL"])];
+    const missing = [...status.missing, ...(client ? [] : ["SEPOLIA_RPC_URL"]), ...(sellerBaseUrl() ? [] : ["SELLER_BASE_URL"])];
     const sellers = ensSellers();
     if (!client) return { sellers, seller: null, deployment, missing };
     let seller: MarketSeller;
