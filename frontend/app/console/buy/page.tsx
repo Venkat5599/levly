@@ -1,13 +1,13 @@
 import { connection } from "next/server";
-import { BuyApp } from "@/components/console/apps";
-import { readyParts, SellerForm, ShopFacts, ShopStatusNote } from "@/components/console/market";
+import { BuyApp, ShopPicker } from "@/components/console/apps";
+import { readyParts, SellerForm, ShopDetails, shopCheck, ShopStatusNote } from "@/components/console/market";
 import { one, PageHead, type Params } from "@/components/console/ui";
 import { agentIdOf, levlyFeatures } from "@/lib/levly/insights";
 import { loadMarket, pickSeller } from "@/lib/levly/market";
 import { fetchShop, loadMarketplace } from "@/lib/levly/shops";
 
-// The single buy page: chat with the shop's AI seller, the signed quote, every on-chain step,
-// and the product's price protection with the post-a-lower-quote action.
+// The single buy page: pick a shop and product, chat with the shop's AI seller, run the purchase
+// from the connected wallet, and (at the bottom) post a lower price for the finder fee.
 export default async function BuyPage({ searchParams }: { searchParams: Promise<Params> }) {
   await connection();
   const sp = await searchParams;
@@ -23,18 +23,35 @@ export default async function BuyPage({ searchParams }: { searchParams: Promise<
   const card = marketplace.cards.find((c) => c.label === label) ?? null;
   const parts = readyParts(market);
   const live = marketplace.cards.filter((c) => c.status === "live").map((c) => c.label);
+  const minutes = Math.round((parts?.dep.window ?? market.deployment?.window ?? 900) / 60);
+  const shopOptions = marketplace.cards.map((c) => ({ value: c.label, label: c.status === "live" ? c.ensName : `${c.ensName} (not open yet)` }));
+  // With no shop list (the shop service is down), keep the typed shop name form.
+  const picker = shopOptions.length > 0 ? <ShopPicker current={pick.label ?? pick.name} shops={shopOptions} /> : <SellerForm action="/console/buy" name={pick.name} shops={live} />;
+  const check = shopCheck(market, card);
   return (
     <>
-      <PageHead title={`Buy from ${pick.name}`} sub="Haggle with the shop's AI seller, pay into escrow, and get refunded automatically if the price drops within 15 minutes." />
-      <div className="cs-buyhead">
-        <ShopFacts m={market} card={card} agentId={agentId} />
-        <SellerForm action="/console/buy" name={pick.name} shops={live} />
-      </div>
+      <PageHead title="Buy" sub={`Agree a price with the shop's AI seller, pay through escrow, and get the difference back if the price drops within ${minutes} minutes.`} />
       <ShopStatusNote label={pick.label} status={shop?.status ?? null} liveAt={shop?.liveAt ?? null} />
       {parts ? (
-        <BuyApp market={market} seller={parts.seller} dep={parts.dep} initialProduct={pick.product} feeBps={features.finderFeeBps || parts.dep.finderFeeBps} />
+        <BuyApp
+          key={pick.name}
+          market={market}
+          seller={parts.seller}
+          dep={parts.dep}
+          initialProduct={pick.product}
+          feeBps={features.finderFeeBps || parts.dep.finderFeeBps}
+          shop={{ name: pick.name, href: card?.hosted ? `/console/shops/${label}` : "/console/market", ...check }}
+          shopPicker={picker}
+          details={<ShopDetails m={market} card={card} agentId={agentId} />}
+        />
       ) : (
-        <p className="cs-error">This shop cannot be used until the problems above are fixed.</p>
+        <>
+          <div className="cs-buy-pickers">{picker}</div>
+          {check.problems.map((p) => (
+            <p key={p} className="cs-bad">{p}</p>
+          ))}
+          <p className="cs-error">This shop cannot be used until the problems above are fixed.</p>
+        </>
       )}
     </>
   );

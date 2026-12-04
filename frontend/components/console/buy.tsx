@@ -1,6 +1,7 @@
 "use client";
 // Buy flow: negotiate with a seller agent through the console's proxy, verify every signed
 // quote against ENS in the browser, and run each on-chain step from the connected wallet.
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAddress, parseUnits, sha256, type Address, type Hex } from "viem";
 import { coreAbi, levlyAbi, mockUsdcAbi } from "levly-sdk/src/abi";
@@ -161,10 +162,15 @@ export function Negotiation({
   return (
     <div className="cs-chat" data-testid={`chat-${slot}`}>
       <div className="cs-chat-log" aria-live="polite">
-        {st.turns.length === 0 && <p className="cs-muted cs-chat-empty">No messages yet. Ask the seller for a price.</p>}
+        {st.turns.length === 0 && (
+          <div className="cs-muted cs-chat-empty">
+            <b>Ask {seller.name} for a price</b>
+            <span>The shop&apos;s AI seller answers here. Haggle, then choose Buy at this price on the offer you like.</span>
+          </div>
+        )}
         {st.turns.map((t, i, all) => (
           <div key={i} className={t.from === "buyer" ? "cs-msg cs-msg-me" : "cs-msg"}>
-            <div className="cs-msg-who">{t.from === "buyer" ? "You" : seller.name}</div>
+            <div className="cs-msg-who">{t.from === "buyer" ? "You" : `${seller.name} seller`}</div>
             <div className="cs-msg-text">{t.text}</div>
             {t.quote && (
               <QuoteCard
@@ -180,7 +186,7 @@ export function Negotiation({
                 onPosted={onPosted}
               />
             )}
-            {t.offer && !t.quote && <div className="cs-note">Offer {t.offer} is not signed yet, so it cannot be bought.</div>}
+            {t.offer && !t.quote && <div className="cs-note">This offer of {t.offer} is not signed yet, so it cannot be bought.</div>}
           </div>
         ))}
       </div>
@@ -198,7 +204,7 @@ export function Negotiation({
           if (msg.trim()) void sendMsg(msg.trim());
         }}
       >
-        <input className="cs-input" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={w.account ? "Message the seller agent" : "Connect a wallet to negotiate"} maxLength={2000} disabled={!w.account || chat.busy || locked || buyerMsgs >= 6} data-testid={`chat-input-${slot}`} aria-label="Message to the seller" />
+        <input className="cs-input" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={w.account ? "Write to the seller" : "Connect a wallet to chat"} maxLength={2000} disabled={!w.account || chat.busy || locked || buyerMsgs >= 6} data-testid={`chat-input-${slot}`} aria-label="Message to the seller" />
         <Btn primary disabled={!w.account || !msg.trim() || locked || buyerMsgs >= 6} busy={chat.busy} testId={`chat-send-${slot}`} onClick={() => msg.trim() && void sendMsg(msg.trim())}>
           Send
         </Btn>
@@ -266,7 +272,7 @@ function QuoteCard({
           <span className="cs-badge">verifying</span>
         ) : check.ok ? (
           <span className="cs-badge cs-badge-ok" data-testid="quote-verified">
-            <i aria-hidden="true"></i>Signed by the key in {seller.name}
+            <i aria-hidden="true"></i>Signed by {seller.name}
           </span>
         ) : (
           <span className="cs-badge cs-badge-bad">
@@ -274,12 +280,18 @@ function QuoteCard({
           </span>
         )}
       </div>
-      <div className="cs-quote-fields">
-        <span className="cs-field"><span className="cs-k">Signed by</span><span className="cs-mono">{shortHex(check?.signer ?? null)}</span></span>
-        <span className="cs-field"><span className="cs-k">Key in {seller.name}</span><span className="cs-mono">{shortHex(seller.signer)}</span></span>
-        <span className="cs-field"><span className="cs-k">Issued</span><span>{new Date(Number(wire.quote.issuedAt) * 1000).toISOString().slice(11, 19)} UTC</span></span>
-        <span className="cs-field"><span className="cs-k">Expires</span><span>{now == null ? new Date(exp * 1000).toISOString().slice(11, 19) + " UTC" : expired ? "expired" : `in ${countdown(exp - now)}`}</span></span>
+      <div className="cs-buy-quote-sub">
+        {now == null ? `Valid until ${new Date(exp * 1000).toISOString().slice(11, 16)} UTC` : expired ? "This offer has expired. Ask for a new one." : `Valid for ${countdown(exp - now)}`}
       </div>
+      <details className="cs-buy-quote-details">
+        <summary>Details</summary>
+        <div className="cs-quote-fields">
+          <span className="cs-field"><span className="cs-buy-k">Signed by</span><span className="cs-mono">{shortHex(check?.signer ?? null)}</span></span>
+          <span className="cs-field"><span className="cs-buy-k">Key in {seller.name}</span><span className="cs-mono">{shortHex(seller.signer)}</span></span>
+          <span className="cs-field"><span className="cs-buy-k">Issued</span><span>{new Date(Number(wire.quote.issuedAt) * 1000).toISOString().slice(11, 19)} UTC</span></span>
+          <span className="cs-field"><span className="cs-buy-k">Expires</span><span>{new Date(exp * 1000).toISOString().slice(11, 19)} UTC</span></span>
+        </div>
+      </details>
       {extra}
       <div className="cs-quote-actions">
         <Btn
@@ -297,7 +309,7 @@ function QuoteCard({
         >
           Post quote
         </Btn>
-        {superseded && <span className="cs-muted">Earlier offer. Buy from the latest one.</span>}
+        {superseded && <span className="cs-muted cs-buy-quote-old">Earlier offer. Buy from the latest one.</span>}
         {onChoose && (
           <Btn primary={!chosen} disabled={!check?.ok || expired} onClick={onChoose} testId="choose-quote">
             {chosen ? "Chosen for purchase" : "Buy at this price"}
@@ -333,6 +345,14 @@ type BuyState = {
 };
 const EMPTY: BuyState = { sessionId: null, chosen: null, jobId: null, txs: {}, delivery: null, done: null };
 
+type PhaseState = "done" | "ready" | "wait";
+
+/**
+ * The Buy page body: the chat with the seller on the left, and "Your purchase" on the right with
+ * three phases (agree a price, pay, get the file). Only the current phase is expanded; every
+ * button keeps its test id and is rendered (hidden when its phase is not current) so its enabled
+ * state follows exactly the same conditions as before.
+ */
 export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { slot: string; seller: Seller; dep: Dep; product: MarketProduct; suggestions: string[]; onState?: (s: { jobId: string | null; done: string | null; sale: SaleView | null }) => void }) {
   const w = useWallet();
   const key = w.account ? `levly:buy:${slot}:${seller.name}:${product.label}:${w.account.toLowerCase()}` : null;
@@ -389,285 +409,338 @@ export function BuyFlow({ slot, seller, dep, product, suggestions, onState }: { 
   const budgetOk = !!(job && price !== null && job.budget === price && getAddress(job.paymentToken) === getAddress(dep.token) && getAddress(job.payoutReceiver) === getAddress(dep.levly));
   const tx = (k: string, h: string) => setSt((p) => ({ ...p, txs: { ...p.txs, [k]: h } }));
 
-  const steps: { n: number; title: string; body: React.ReactNode; state: "done" | "ready" | "wait" }[] = [];
-
-  steps.push({
-    n: 1,
-    title: "Haggle and pick a price",
-    state: st.chosen ? "done" : "ready",
-    body: (
-      <Negotiation
-        slot={slot}
-        seller={seller}
-        dep={dep}
-        product={product}
-        suggestions={suggestions}
-        chosenNonce={st.chosen?.quote.nonce ?? null}
-        locked={!!st.jobId}
-        onChoose={(q, sessionId) => setSt((p) => ({ ...p, chosen: q, sessionId }))}
-      />
-    ),
-  });
-
-  steps.push({
-    n: 2,
-    title: "Open the escrow",
-    state: st.jobId ? "done" : st.chosen ? "ready" : "wait",
-    body: (
-      <>
-        <p className="cs-note">
-          Opens an escrow for this purchase on Hedera, valid for two hours. Nothing is paid yet.
-        </p>
-        <div className="cs-step-actions">
-          <Btn
-            primary
-            disabled={!st.chosen || !!st.jobId || !w.onHedera}
-            busy={create.busy}
-            testId="create-job"
-            onClick={() =>
-              void create.run(async () => {
-                const now = Math.max(await chainTime(), Math.floor(Date.now() / 1000));
-                const sent = await w.send({ address: dep.core, abi: coreAbi, functionName: "createJob", args: [seller.signer, dep.levly, now + 2 * 3600, product.name, dep.levly, 0n] }, create.onHash);
-                const ev = sent.events.find((e) => e.name === "JobCreated");
-                if (!ev) throw new Error("JobCreated not found in the receipt");
-                const id = String(ev.args.jobId);
-                setSt((p) => ({ ...p, jobId: id, txs: { ...p.txs, createJob: sent.hash } }));
-                rememberJob(w.account!, id);
-                return { ...sent, note: `Job #${id}.` };
-              })
-            }
-          >
-            Open escrow
-          </Btn>
-          {st.jobId && <span className="cs-muted">Job #{st.jobId}{st.txs.createJob && <> in <TxLink hash={st.txs.createJob} /></>}</span>}
-        </div>
-        <TxStatus state={create.state} />
-      </>
-    ),
-  });
-
-  steps.push({
-    n: 3,
-    title: "Seller confirms the price",
-    state: budgetOk ? "done" : st.jobId ? "ready" : "wait",
-    body: (
-      <>
-        <p className="cs-note">The seller sets the escrow amount to the agreed price. The checks below confirm it.</p>
-        <div className="cs-step-actions">
-          <Btn
-            primary
-            disabled={!st.jobId || !st.sessionId || budgetOk || job?.status !== 0}
-            busy={budget.busy}
-            testId="set-budget"
-            onClick={() =>
-              void budget.run(async () => {
-                const r = await postJson<{ setBudgetTx: string; setPayoutReceiverTx: string; quote: WireQuote }>("/api/levly/jobs", { seller: seller.name, sessionId: st.sessionId, jobId: st.jobId, quote: st.chosen });
-                const c = await checkQuote(r.quote, { seller, dep, deliverable: product.deliverable, buyer: w.account });
-                if (!c.ok) throw new Error(`seller used an unacceptable quote: ${c.reason}`);
-                if (r.quote.quote.price !== st.chosen!.quote.price) throw new Error("seller used a different price");
-                setSt((p) => ({ ...p, chosen: r.quote, txs: { ...p.txs, setBudget: r.setBudgetTx, setPayoutReceiver: r.setPayoutReceiverTx } }));
-                await reload();
-                return { hash: r.setBudgetTx as Hex, note: "Budget set by the seller." };
-              })
-            }
-          >
-            Ask seller to confirm
-          </Btn>
-          {st.txs.setBudget && <span className="cs-muted">Confirmed in <TxLink hash={st.txs.setBudget} /> and <TxLink hash={st.txs.setPayoutReceiver!} /></span>}
-        </div>
-        {job && st.jobId && (
-          <div className="cs-checks">
-            <Check ok={price !== null && job.budget === price} label={`Amount ${fmt6(job.budget)} matches the agreed price ${fmt6(price)}`} />
-            <Check ok={getAddress(job.paymentToken) === getAddress(dep.token)} label="Paid in test USDC" />
-            <Check ok={getAddress(job.payoutReceiver) === getAddress(dep.levly)} label="Payment goes through Levly, so refunds work" />
-          </div>
-        )}
-        <TxStatus state={budget.state} />
-      </>
-    ),
-  });
-
+  const approved = allowance !== null && price !== null && allowance >= price;
   const funded = !!job && job.status >= 1 && job.status !== 4 && job.status !== 5;
-  steps.push({
-    n: 4,
-    title: "Pay",
-    state: funded ? "done" : budgetOk ? "ready" : "wait",
-    body: (
-      <>
-        <p className="cs-note">Two wallet steps: allow the payment, then pay into escrow. Your 15 minute price protection starts now.</p>
-        <div className="cs-step-actions">
-          <Btn
-            disabled={!budgetOk || funded || price === null || (allowance !== null && price !== null && allowance >= price)}
-            busy={approve.busy}
-            testId="approve"
-            onClick={() =>
-              void approve.run(async () => {
-                const sent = await w.send({ address: dep.token, abi: mockUsdcAbi, functionName: "approve", args: [dep.core, price!] }, approve.onHash);
-                tx("approve", sent.hash);
-                await reload();
-                return sent;
-              })
-            }
-          >
-            {allowance !== null && price !== null && allowance >= price ? "Approved" : `Allow ${fmt6(price)}`}
-          </Btn>
-          <Btn
-            primary
-            disabled={!budgetOk || funded || allowance === null || price === null || allowance < price || (w.usdc !== null && w.usdc < price)}
-            busy={fund.busy}
-            testId="fund"
-            onClick={() =>
-              void fund.run(async () => {
-                const sent = await w.send({ address: dep.core, abi: coreAbi, functionName: "fund", args: [jobId!, dep.token, price!, "0x"] }, fund.onHash);
-                tx("fund", sent.hash);
-                await reload();
-                return sent;
-              })
-            }
-          >
-            Pay {fmt6(price)}
-          </Btn>
-          {w.usdc !== null && price !== null && w.usdc < price && <span className="cs-bad">Balance {fmt6(w.usdc)} is below the price; mint test USDC first.</span>}
-        </div>
-        <TxStatus state={approve.state} />
-        <TxStatus state={fund.state} showEvents />
-      </>
-    ),
-  });
-
   const submitted = !!job && (job.status === 2 || job.status === 3);
-  steps.push({
-    n: 5,
-    title: "Seller delivers",
-    state: submitted ? "done" : funded ? "ready" : "wait",
-    body: <p className="cs-note">The seller sends the file. This updates every 5 seconds. Status: <b data-testid="job-status">{status ?? "not started"}</b></p>,
-  });
-
-  steps.push({
-    n: 6,
-    title: "Download and check",
-    state: st.delivery ? "done" : submitted ? "ready" : "wait",
-    body: (
-      <>
-        <p className="cs-note">Your wallet signs a short message (free). The file is checked against the fingerprint the seller published and the one you paid for.</p>
-        <div className="cs-step-actions">
-          <Btn
-            primary
-            disabled={!submitted || !st.jobId}
-            busy={download.busy}
-            testId="download"
-            onClick={() =>
-              void download.run(async () => {
-                const auth = await w.signMessage(`levly:deliverable:${st.jobId}`);
-                const res = await fetch(`/api/levly/deliverable?seller=${encodeURIComponent(seller.name)}&jobId=${st.jobId}`, { headers: { "x-levly-auth": auth } });
-                if (!res.ok) throw new Error(`download returned ${res.status}: ${await res.text()}`);
-                const bytes = new Uint8Array(await res.arrayBuffer());
-                const sha = sha256(bytes);
-                const onChain = ((await publicClient.readContract({ address: dep.levly, abi: levlyAbi, functionName: "quoteOf", args: [jobId!] })) as { deliverable: Hex }).deliverable.toLowerCase();
-                const ens = (product.deliverable ?? "").toLowerCase();
-                const match = sha === ens && sha === onChain;
-                setSt((p) => ({ ...p, delivery: { sha, ens, onChain, match, bytes: bytes.length } }));
-                setBlobUrl(URL.createObjectURL(new Blob([bytes], { type: "text/markdown" })));
-                return { note: match ? "sha256 matches." : "sha256 does NOT match: reject the delivery." };
-              })
-            }
-          >
-            Download and check
-          </Btn>
-          {blobUrl && (
-            <a className="cs-link" href={blobUrl} download={`${product.label}.md`}>
-              Save the file
-            </a>
-          )}
-        </div>
-        {st.delivery && (
-          <div className="cs-checks">
-            <Check ok={st.delivery.sha === st.delivery.ens} label={`File matches the published fingerprint (${shortHex(st.delivery.sha, 10, 6)})`} />
-            <Check ok={st.delivery.sha === st.delivery.onChain} label="File matches the one you paid for" />
-            <span className="cs-muted">{st.delivery.bytes} bytes</span>
-          </div>
-        )}
-        <TxStatus state={download.state} />
-      </>
-    ),
-  });
-
   const closed = !!job && job.status >= 3;
-  steps.push({
-    n: 7,
-    title: "Accept or reject",
-    state: closed ? "done" : st.delivery ? "ready" : "wait",
-    body: (
-      <>
-        <p className="cs-note">Settle accepts the file and pays any refund you are owed. Reject returns your full payment, and is only possible shortly after delivery.</p>
-        <div className="cs-step-actions">
-          <Btn
-            primary
-            disabled={!st.delivery || closed || job?.status !== 2}
-            busy={finish.busy}
-            testId="settle"
-            onClick={() =>
-              void finish.run(async () => {
-                const sent = await w.send({ address: dep.levly, abi: levlyAbi, functionName: "settle", args: [jobId!] }, finish.onHash);
-                setSt((p) => ({ ...p, done: "settled", txs: { ...p.txs, settle: sent.hash } }));
-                await reload();
-                return sent;
-              })
-            }
-          >
-            Settle
-          </Btn>
-          <Btn
-            disabled={!st.delivery || closed || job?.status !== 2}
-            busy={finish.busy}
-            testId="reject"
-            onClick={() =>
-              void finish.run(async () => {
-                const sent = await w.send({ address: dep.levly, abi: levlyAbi, functionName: "rejectDelivery", args: [jobId!] }, finish.onHash);
-                setSt((p) => ({ ...p, done: "rejected", txs: { ...p.txs, reject: sent.hash } }));
-                await reload();
-                return sent;
-              })
-            }
-          >
-            Reject delivery
-          </Btn>
-          {st.delivery && !st.delivery.match && <span className="cs-bad">The file does not match. Reject it.</span>}
-        </div>
-        <TxStatus state={finish.state} showEvents />
-      </>
-    ),
-  });
+  const lowBalance = w.usdc !== null && price !== null && w.usdc < price;
+  const loadingJob = !!st.jobId && !job && !readErr;
+
+  // The current phase: 1 agree a price, 2 pay, 3 get the file, 4 finished.
+  const phase = !st.chosen ? 1 : closed ? 4 : funded || (!job && !!st.delivery) ? 3 : 2;
+  const phaseState = (n: number): PhaseState => (phase > n ? "done" : phase === n ? "ready" : "wait");
+
+  // Sub-steps of "Pay": the next one is the only button shown.
+  const payStep = !st.jobId ? 1 : !budgetOk ? 2 : !approved ? 3 : 4;
+  const payText = [
+    "",
+    "Step 1 of 4: open an escrow for this purchase. It is valid for two hours and nothing is paid yet.",
+    "Step 2 of 4: the seller confirms the price in the escrow.",
+    "Step 3 of 4: allow the escrow to take the payment from your wallet.",
+    "Step 4 of 4: pay into the escrow. Your price protection starts now.",
+  ][payStep]!;
+  const fileStep = !submitted ? 1 : !st.delivery ? 2 : 3;
+  const fileText = [
+    "",
+    "Step 1 of 3: the seller sends the file. This updates by itself.",
+    "Step 2 of 3: download the file and check it. Your wallet signs a short message, which is free.",
+    "Step 3 of 3: settle to accept the file, or reject it to get your full payment back.",
+  ][fileStep]!;
+
+  const seg = (n: number, state: PhaseState, label: string, testId?: string) => (
+    <li key={n} className={`cs-buy-seg cs-buy-seg-${state}`} data-testid={testId} title={label}>
+      <span className="cs-sr">{label}</span>
+    </li>
+  );
 
   return (
-    <div className="cs-flow">
-      {readErr && <p className="cs-error">Hedera could not be read just now. Retrying.</p>}
-      {sale && <SaleStrip sale={sale} />}
-      <ol className="cs-steps">
-        {steps.map((s) => (
-          <li key={s.n} className={`cs-step cs-step-${s.state}`} data-testid={`step-${slot}-${s.n}`}>
-            <div className="cs-step-num">{s.state === "done" ? "\u2713" : s.n}</div>
-            <div className="cs-step-body">
-              <div className="cs-step-title">{s.title}</div>
-              {s.body}
+    <div className="cs-buy-main">
+      <section className="cs-buy-chatpane" aria-label="Chat with the seller">
+        <header className="cs-buy-pane-head">
+          <div>
+            <h2 className="cs-buy-pane-title">Chat with the seller</h2>
+            <p className="cs-muted cs-buy-pane-sub">{seller.name} is run by an AI seller. Ask for a price, haggle, then pick an offer.</p>
+          </div>
+        </header>
+        <Negotiation
+          slot={slot}
+          seller={seller}
+          dep={dep}
+          product={product}
+          suggestions={suggestions}
+          chosenNonce={st.chosen?.quote.nonce ?? null}
+          locked={!!st.jobId}
+          onChoose={(q, sessionId) => setSt((p) => ({ ...p, chosen: q, sessionId }))}
+        />
+      </section>
+
+      <aside className="cs-buy-panel" aria-label="Your purchase">
+        <div className="cs-buy-panel-head">
+          <h2 className="cs-buy-pane-title">Your purchase</h2>
+          <Link className="cs-link cs-small" href="/console/me">My purchases</Link>
+        </div>
+        {readErr && <p className="cs-error">Hedera could not be read just now. Retrying.</p>}
+        {sale && <SaleStrip sale={sale} windowSecs={dep.window} />}
+
+        <ol className="cs-buy-phases">
+          {/* 1. Agree a price */}
+          <li className={`cs-buy-phase cs-buy-phase-${phaseState(1)}`} data-testid={`step-${slot}-1`}>
+            <PhaseHead n={1} state={phaseState(1)} title="Agree a price">
+              {st.chosen && <span className="cs-buy-phase-val">{fmt6(price)} test USDC</span>}
+            </PhaseHead>
+            {phase === 1 && <p className="cs-buy-phase-body cs-note">Pick a price in the chat. When the seller sends an offer you like, choose Buy at this price.</p>}
+            {phase === 2 && !st.jobId && <p className="cs-buy-phase-body cs-note">You can still pick another offer in the chat before you open the escrow.</p>}
+          </li>
+
+          {/* 2. Pay */}
+          <li className={`cs-buy-phase cs-buy-phase-${phaseState(2)}`}>
+            <PhaseHead n={2} state={phaseState(2)} title="Pay">
+              {phase > 2 && (funded || !!st.txs.fund) && <span className="cs-buy-phase-val">Paid {fmt6(sale ? sale.price : price)} test USDC{st.txs.fund && <>, <TxLink hash={st.txs.fund} label="see transaction" /></>}</span>}
+            </PhaseHead>
+            <div className="cs-buy-phase-body" hidden={phase !== 2}>
+              <ol className="cs-buy-segs" aria-label="Payment progress">
+                {seg(2, st.jobId ? "done" : "ready", "Open the escrow", `step-${slot}-2`)}
+                {seg(3, budgetOk ? "done" : st.jobId ? "ready" : "wait", "Seller confirms the price", `step-${slot}-3`)}
+                {seg(40, approved && budgetOk ? "done" : budgetOk ? "ready" : "wait", "Allow the payment")}
+                {seg(4, funded ? "done" : budgetOk && approved ? "ready" : "wait", "Pay", `step-${slot}-4`)}
+              </ol>
+              <p className="cs-buy-steptext">{loadingJob ? "Reading your escrow from Hedera." : payText}</p>
+
+              <div className="cs-step-actions" hidden={payStep !== 1 || loadingJob}>
+                <Btn
+                  primary
+                  disabled={!st.chosen || !!st.jobId || !w.onHedera}
+                  busy={create.busy}
+                  testId="create-job"
+                  onClick={() =>
+                    void create.run(async () => {
+                      const now = Math.max(await chainTime(), Math.floor(Date.now() / 1000));
+                      const sent = await w.send({ address: dep.core, abi: coreAbi, functionName: "createJob", args: [seller.signer, dep.levly, now + 2 * 3600, product.name, dep.levly, 0n] }, create.onHash);
+                      const ev = sent.events.find((e) => e.name === "JobCreated");
+                      if (!ev) throw new Error("JobCreated not found in the receipt");
+                      const id = String(ev.args.jobId);
+                      setSt((p) => ({ ...p, jobId: id, txs: { ...p.txs, createJob: sent.hash } }));
+                      rememberJob(w.account!, id);
+                      return { ...sent, note: `Escrow #${id} is open.` };
+                    })
+                  }
+                >
+                  Open escrow
+                </Btn>
+              </div>
+
+              <div className="cs-step-actions" hidden={payStep !== 2 || loadingJob}>
+                <Btn
+                  primary
+                  disabled={!st.jobId || !st.sessionId || budgetOk || job?.status !== 0}
+                  busy={budget.busy}
+                  testId="set-budget"
+                  onClick={() =>
+                    void budget.run(async () => {
+                      const r = await postJson<{ setBudgetTx: string; setPayoutReceiverTx: string; quote: WireQuote }>("/api/levly/jobs", { seller: seller.name, sessionId: st.sessionId, jobId: st.jobId, quote: st.chosen });
+                      const c = await checkQuote(r.quote, { seller, dep, deliverable: product.deliverable, buyer: w.account });
+                      if (!c.ok) throw new Error(`seller used an unacceptable quote: ${c.reason}`);
+                      if (r.quote.quote.price !== st.chosen!.quote.price) throw new Error("seller used a different price");
+                      setSt((p) => ({ ...p, chosen: r.quote, txs: { ...p.txs, setBudget: r.setBudgetTx, setPayoutReceiver: r.setPayoutReceiverTx } }));
+                      await reload();
+                      return { hash: r.setBudgetTx as Hex, note: "The seller confirmed the price." };
+                    })
+                  }
+                >
+                  Ask seller to confirm
+                </Btn>
+              </div>
+
+              <div className="cs-step-actions" hidden={payStep !== 3 || loadingJob}>
+                <Btn
+                  primary
+                  disabled={!budgetOk || funded || price === null || (allowance !== null && price !== null && allowance >= price)}
+                  busy={approve.busy}
+                  testId="approve"
+                  onClick={() =>
+                    void approve.run(async () => {
+                      const sent = await w.send({ address: dep.token, abi: mockUsdcAbi, functionName: "approve", args: [dep.core, price!] }, approve.onHash);
+                      tx("approve", sent.hash);
+                      await reload();
+                      return sent;
+                    })
+                  }
+                >
+                  {approved ? "Approved" : `Allow ${fmt6(price)} test USDC`}
+                </Btn>
+              </div>
+
+              <div className="cs-step-actions" hidden={payStep !== 4 || loadingJob}>
+                <Btn
+                  primary
+                  disabled={!budgetOk || funded || allowance === null || price === null || allowance < price || (w.usdc !== null && w.usdc < price)}
+                  busy={fund.busy}
+                  testId="fund"
+                  onClick={() =>
+                    void fund.run(async () => {
+                      const sent = await w.send({ address: dep.core, abi: coreAbi, functionName: "fund", args: [jobId!, dep.token, price!, "0x"] }, fund.onHash);
+                      tx("fund", sent.hash);
+                      await reload();
+                      return sent;
+                    })
+                  }
+                >
+                  Pay {fmt6(price)} test USDC
+                </Btn>
+              </div>
+
+              {lowBalance && <p className="cs-bad">You have {fmt6(w.usdc)} test USDC, which is less than the price. Get test USDC first.</p>}
+
+              {(st.jobId || st.txs.setBudget) && (
+                <ul className="cs-buy-donelist">
+                  {st.jobId && (
+                    <li><Check ok label={<>Escrow #{st.jobId} open{st.txs.createJob && <> in <TxLink hash={st.txs.createJob} /></>}</>} /></li>
+                  )}
+                  {job && st.jobId && st.txs.setBudget && (
+                    <li><Check ok={budgetOk} label={<>{budgetOk ? "Seller confirmed" : "Seller set"} {fmt6(job.budget)} test USDC in <TxLink hash={st.txs.setBudget} /></>} /></li>
+                  )}
+                  {job && st.jobId && !budgetOk && job.budget > 0n && (
+                    <>
+                      <li><Check ok={price !== null && job.budget === price} label={`Amount ${fmt6(job.budget)} matches the agreed price ${fmt6(price)}`} /></li>
+                      <li><Check ok={getAddress(job.paymentToken) === getAddress(dep.token)} label="Paid in test USDC" /></li>
+                      <li><Check ok={getAddress(job.payoutReceiver) === getAddress(dep.levly)} label="Payment goes through Levly, so refunds work" /></li>
+                    </>
+                  )}
+                  {approved && budgetOk && st.txs.approve && (
+                    <li><Check ok label={<>Payment allowed in <TxLink hash={st.txs.approve} /></>} /></li>
+                  )}
+                </ul>
+              )}
+              <TxStatus state={create.state} />
+              <TxStatus state={budget.state} />
+              <TxStatus state={approve.state} />
+              <TxStatus state={fund.state} showEvents />
             </div>
           </li>
-        ))}
-      </ol>
-      {st.jobId && (
-        <div className="cs-step-actions">
-          <button
-            type="button"
-            className="cs-textbtn"
-            onClick={() => {
-              setSt(EMPTY);
-              setBlobUrl(null);
-            }}
-          >
-            Start another purchase
-          </button>
-        </div>
-      )}
+
+          {/* 3. Get the file */}
+          <li className={`cs-buy-phase cs-buy-phase-${phaseState(3)}`}>
+            <PhaseHead n={3} state={phaseState(3)} title="Get the file">
+              {phase > 3 && (
+                <span className="cs-buy-phase-val">
+                  {st.done === "rejected" || job?.status === 4 ? "Rejected, payment returned" : job?.status === 5 ? "Escrow expired" : "Settled"}
+                  {st.txs.settle && <>, <TxLink hash={st.txs.settle} label="see transaction" /></>}
+                  {st.txs.reject && <>, <TxLink hash={st.txs.reject} label="see transaction" /></>}
+                </span>
+              )}
+            </PhaseHead>
+            <div className="cs-buy-phase-body" hidden={phase !== 3}>
+              <ol className="cs-buy-segs" aria-label="Delivery progress">
+                {seg(5, submitted ? "done" : funded ? "ready" : "wait", "Seller delivers", `step-${slot}-5`)}
+                {seg(6, st.delivery ? "done" : submitted ? "ready" : "wait", "Download and check", `step-${slot}-6`)}
+                {seg(7, closed ? "done" : st.delivery ? "ready" : "wait", "Accept or reject", `step-${slot}-7`)}
+              </ol>
+              <p className="cs-buy-steptext">{fileText}</p>
+              <p className="cs-muted cs-small" hidden={fileStep !== 1}>
+                Escrow status: <b data-testid="job-status">{status ?? "not started"}</b>
+              </p>
+
+              <div className="cs-step-actions" hidden={!submitted}>
+                <Btn
+                  primary={!st.delivery}
+                  disabled={!submitted || !st.jobId}
+                  busy={download.busy}
+                  testId="download"
+                  onClick={() =>
+                    void download.run(async () => {
+                      const auth = await w.signMessage(`levly:deliverable:${st.jobId}`);
+                      const res = await fetch(`/api/levly/deliverable?seller=${encodeURIComponent(seller.name)}&jobId=${st.jobId}`, { headers: { "x-levly-auth": auth } });
+                      if (!res.ok) throw new Error(`download returned ${res.status}: ${await res.text()}`);
+                      const bytes = new Uint8Array(await res.arrayBuffer());
+                      const sha = sha256(bytes);
+                      const onChain = ((await publicClient.readContract({ address: dep.levly, abi: levlyAbi, functionName: "quoteOf", args: [jobId!] })) as { deliverable: Hex }).deliverable.toLowerCase();
+                      const ens = (product.deliverable ?? "").toLowerCase();
+                      const match = sha === ens && sha === onChain;
+                      setSt((p) => ({ ...p, delivery: { sha, ens, onChain, match, bytes: bytes.length } }));
+                      setBlobUrl(URL.createObjectURL(new Blob([bytes], { type: "text/markdown" })));
+                      return { note: match ? "The file matches its fingerprint." : "The file does NOT match its fingerprint: reject it." };
+                    })
+                  }
+                >
+                  {st.delivery ? "Download again" : "Download and check"}
+                </Btn>
+                {blobUrl && (
+                  <a className="cs-link" href={blobUrl} download={`${product.label}.md`}>
+                    Save the file
+                  </a>
+                )}
+              </div>
+              {st.delivery && (
+                <ul className="cs-buy-donelist">
+                  <li><Check ok={st.delivery.sha === st.delivery.ens} label="File matches the fingerprint published on ENS" /></li>
+                  <li><Check ok={st.delivery.sha === st.delivery.onChain} label="File matches the one you paid for" /></li>
+                </ul>
+              )}
+              <TxStatus state={download.state} />
+
+              <div className="cs-step-actions" hidden={!st.delivery}>
+                <Btn
+                  primary
+                  disabled={!st.delivery || closed || job?.status !== 2}
+                  busy={finish.busy}
+                  testId="settle"
+                  onClick={() =>
+                    void finish.run(async () => {
+                      const sent = await w.send({ address: dep.levly, abi: levlyAbi, functionName: "settle", args: [jobId!] }, finish.onHash);
+                      setSt((p) => ({ ...p, done: "settled", txs: { ...p.txs, settle: sent.hash } }));
+                      await reload();
+                      return sent;
+                    })
+                  }
+                >
+                  Settle
+                </Btn>
+                <Btn
+                  disabled={!st.delivery || closed || job?.status !== 2}
+                  busy={finish.busy}
+                  testId="reject"
+                  onClick={() =>
+                    void finish.run(async () => {
+                      const sent = await w.send({ address: dep.levly, abi: levlyAbi, functionName: "rejectDelivery", args: [jobId!] }, finish.onHash);
+                      setSt((p) => ({ ...p, done: "rejected", txs: { ...p.txs, reject: sent.hash } }));
+                      await reload();
+                      return sent;
+                    })
+                  }
+                >
+                  Reject delivery
+                </Btn>
+              </div>
+              {st.delivery && !st.delivery.match && <p className="cs-bad">The file does not match. Reject it.</p>}
+              {st.delivery && <p className="cs-muted cs-small">Settle accepts the file and pays any refund you are owed. Reject returns your full payment and is only possible shortly after delivery.</p>}
+              <TxStatus state={finish.state} showEvents />
+            </div>
+            {phase > 3 && blobUrl && (
+              <p className="cs-buy-phase-body">
+                <a className="cs-link" href={blobUrl} download={`${product.label}.md`}>Save the file</a>
+              </p>
+            )}
+          </li>
+        </ol>
+
+        {st.jobId && (
+          <div className="cs-buy-panel-foot">
+            <button
+              type="button"
+              className="cs-textbtn"
+              onClick={() => {
+                setSt(EMPTY);
+                setBlobUrl(null);
+              }}
+            >
+              Start another purchase
+            </button>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function PhaseHead({ n, state, title, children }: { n: number; state: PhaseState; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="cs-buy-phase-head">
+      <span className="cs-buy-phase-num" aria-hidden="true">{state === "done" ? "\u2713" : n}</span>
+      <span className="cs-buy-phase-title">
+        {title}
+        <span className="cs-sr">{state === "done" ? " (done)" : state === "ready" ? " (now)" : ""}</span>
+      </span>
+      {children}
     </div>
   );
 }
@@ -681,17 +754,33 @@ export function Check({ ok, label }: { ok: boolean; label: React.ReactNode }) {
   );
 }
 
-export function SaleStrip({ sale }: { sale: SaleView }) {
+const clockTime = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** The buyer's price protection after paying: until when, live countdown, and refunds so far. */
+export function SaleStrip({ sale, windowSecs = 900 }: { sale: SaleView; windowSecs?: number }) {
   const now = useChainClock();
-  const rel = Number(sale.releaseAt);
+  const end = Number(sale.paidAt) + windowSecs;
+  const live = now == null || end > now;
+  const owed = sale.price > sale.floor ? sale.price - sale.floor : 0n;
   return (
-    <div className="cs-salestrip" data-testid="sale-strip">
-      <span className="cs-field"><span className="cs-k">Purchase</span><b className="cs-mono">#{sale.jobId.toString()}</b></span>
-      <span className="cs-field"><span className="cs-k">Paid</span><b className="cs-mono">{fmt6(sale.price)}</b></span>
-      <span className="cs-field"><span className="cs-k">Now pays</span><b className="cs-mono">{fmt6(sale.floor)}</b></span>
-      <span className="cs-field"><span className="cs-k">Refunded</span><b className="cs-mono">{fmt6(sale.refunded)}</b></span>
-      <span className="cs-field"><span className="cs-k">Status</span><b>{SALE_STATUS[sale.status] ?? sale.status}</b></span>
-      <span className="cs-field"><span className="cs-k">Seller paid</span><b className="cs-mono">{now == null ? new Date(rel * 1000).toISOString().slice(11, 16) + " UTC" : rel > now ? `in ${countdown(rel - now)}` : "due"}</b></span>
+    <div className={live ? "cs-buy-protect" : "cs-buy-protect cs-buy-protect-over"} data-testid="sale-strip">
+      <div className="cs-buy-protect-head">
+        <span className="cs-buy-shield" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></svg>
+        </span>
+        <b>{live ? `Protected until ${clockTime(end)}` : `Protection ended at ${clockTime(end)}`}</b>
+        {live && now != null && <span className="cs-buy-protect-left">{countdown(end - now)} left</span>}
+      </div>
+      <p className="cs-buy-protect-text">
+        {live ? "If anyone gets a lower price from this seller before then, the difference comes back to you automatically." : "Any lower price found during your protection has been applied to this purchase."}
+      </p>
+      <div className="cs-buy-protect-rows">
+        <span>You paid <b>{fmt6(sale.price)}</b></span>
+        <span>Your price now <b>{fmt6(sale.floor)}</b></span>
+        <span>Refunded <b className={sale.refunded > 0n ? "cs-okword" : undefined}>{sale.refunded > 0n ? `+${fmt6(sale.refunded)}` : "0"}</b></span>
+      </div>
+      {owed > sale.refunded && <p className="cs-buy-protect-text cs-okword">{fmt6(owed - sale.refunded)} test USDC comes back to you when the purchase settles.</p>}
+      <span className="cs-sr">Purchase #{sale.jobId.toString()}, status {SALE_STATUS[sale.status] ?? sale.status}</span>
     </div>
   );
 }

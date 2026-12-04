@@ -500,3 +500,109 @@ select.cs-input { appearance: auto; }
   .cs-table-stack td[data-k]::before { content: attr(data-k); display: inline-block; min-width: 132px; margin-right: 8px; font: 400 10.5px/16px var(--cs-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--cs-muted); }
   .cs-table-stack td.cs-cell-wrap { min-width: 0; }
 }
+
+/* ---------- buy page (checkout layout) ---------- */
+.cs-buy-main [hidden], .cs-buy-card [hidden] { display: none !important; }
+.cs-buy-pickers { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; min-width: 0; }
+.cs-buy-field { display: grid; gap: 6px; flex: 0 1 300px; min-width: 0; }
+.cs-buy-field + .cs-buy-field { flex: 1 1 360px; max-width: 560px; }
+.cs-buy-field .cs-input { width: 100%; flex: none; }
+.cs-buy-label { font-size: 13px; font-weight: 500; color: var(--cs-ink-2); }
+.cs-buy-pickers .cs-seller-inline { flex: 0 1 auto; }
+
+.cs-buy-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); gap: 18px 32px; padding: 22px 24px 18px; border-radius: 12px;
+  background: linear-gradient(180deg, #e2e2e2, #dddddd); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8), 0 0 0 1px rgba(0, 0, 0, .035), 0 2px 8px -4px rgba(0, 0, 0, .1); }
+.cs-buy-card-main { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.cs-buy-card-title { font: 500 24px/1.25 Inter, sans-serif; letter-spacing: -.015em; color: var(--cs-ink); overflow-wrap: anywhere; }
+.cs-buy-card-from { font-size: 14px; color: var(--cs-muted); }
+.cs-buy-card-from .cs-link { color: var(--cs-ink-2); }
+.cs-buy-card-summary { max-width: 620px; font-size: 13.5px; line-height: 1.5; color: var(--cs-ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-buy-verified { margin-top: 6px; font-size: 13.5px; }
+.cs-buy-verified.cs-check-ok { color: var(--cs-mint-ink); }
+.cs-buy-prices { display: grid; gap: 0; margin: 0; align-self: start; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 0 0 1px rgba(0, 0, 0, .04); }
+.cs-buy-prices > div { display: grid; gap: 2px; padding: 10px 14px; }
+.cs-buy-prices > div + div { border-top: 1px solid var(--cs-line); }
+.cs-buy-prices dt { font-size: 12.5px; color: var(--cs-muted); }
+.cs-buy-prices dd { margin: 0; font-size: 17px; font-variant-numeric: tabular-nums; }
+.cs-buy-prices dd b { font-weight: 500; }
+.cs-buy-details { grid-column: 1 / -1; border-top: 1px solid var(--cs-line); padding-top: 12px; }
+.cs-buy-details > summary, .cs-buy-disclosure > summary, .cs-buy-quote-details > summary { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--cs-muted); user-select: none; }
+.cs-buy-details > summary:hover, .cs-buy-disclosure > summary:hover, .cs-buy-quote-details > summary:hover { color: var(--cs-ink); }
+.cs-buy-details > summary::before, .cs-buy-disclosure > summary::before, .cs-buy-quote-details > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+.cs-buy-details[open] > summary::before, .cs-buy-disclosure[open] > summary::before, .cs-buy-quote-details[open] > summary::before { transform: rotate(45deg); }
+.cs-buy-dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 10px 24px; margin: 12px 0 0; }
+.cs-buy-dl > div { display: grid; gap: 2px; min-width: 0; }
+.cs-buy-dl dt { font-size: 12.5px; color: var(--cs-muted); }
+.cs-buy-dl dd { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+
+.cs-buy-main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(330px, 1fr); gap: 18px; align-items: start; }
+.cs-buy-main > * { min-width: 0; }
+.cs-buy-chatpane, .cs-buy-panel { display: grid; gap: 14px; padding: 20px 22px; border-radius: 12px; grid-template-columns: minmax(0, 1fr);
+  background: linear-gradient(180deg, #dedede, #dbdbdb); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .75), 0 0 0 1px rgba(0, 0, 0, .03), 0 2px 8px -4px rgba(0, 0, 0, .08); }
+.cs-buy-pane-title { font: 500 18px/1.3 Inter, sans-serif; letter-spacing: -.01em; color: var(--cs-ink); }
+.cs-buy-pane-sub { margin-top: 2px; font-size: 13px; }
+.cs-buy-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.cs-buy-chatpane .cs-chat-log { min-height: 420px; max-height: 620px; align-content: start; padding: 16px; background: rgba(255, 255, 255, .22); }
+.cs-buy-chatpane .cs-chat-empty { display: grid; gap: 6px; justify-items: center; align-self: center; max-width: 340px; margin: 120px auto 0; padding: 0; }
+.cs-buy-chatpane .cs-chat-empty b { font-size: 15px; font-weight: 500; color: var(--cs-ink); }
+.cs-buy-chatpane .cs-chat-empty span { font-size: 13px; line-height: 1.5; }
+.cs-buy-chatpane .cs-msg { max-width: 82%; }
+.cs-buy-chatpane .cs-msg-who { font: 500 12px/16px Inter, sans-serif; letter-spacing: 0; text-transform: none; }
+.cs-buy-chatpane .cs-chat-form .cs-input { height: 40px; }
+.cs-buy-chatpane .cs-chat-form .cs-btn { height: 40px; padding: 0 18px; }
+.cs-buy-quote-sub { font-size: 12.5px; color: var(--cs-muted); }
+.cs-buy-quote-details .cs-quote-fields { margin-top: 8px; }
+.cs-buy-k { margin-right: 6px; color: var(--cs-muted); }
+.cs-buy-quote-old { align-self: center; font-size: 12.5px; }
+.cs-quote .cs-quote-actions { align-items: center; }
+
+.cs-buy-phases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), 0 0 0 1px rgba(0, 0, 0, .04); }
+.cs-buy-phase { display: grid; gap: 12px; padding: 14px 16px; min-width: 0; }
+.cs-buy-phase + .cs-buy-phase { border-top: 1px solid var(--cs-line); }
+.cs-buy-phase-ready { background: rgba(255, 255, 255, .38); }
+.cs-buy-phase-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cs-buy-phase-num { flex-shrink: 0; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; font: 500 12px/1 Inter, sans-serif; color: var(--cs-muted); background: rgba(0, 0, 0, .05); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); }
+.cs-buy-phase-ready .cs-buy-phase-num { color: #fff; background: #222; box-shadow: 0 4px 10px -4px rgba(0, 0, 0, .5); }
+.cs-buy-phase-done .cs-buy-phase-num { color: var(--cs-mint-ink); background: var(--cs-mint-bg); box-shadow: inset 0 0 0 1px rgba(126, 226, 184, .7); }
+.cs-buy-phase-title { font-size: 15px; font-weight: 500; color: var(--cs-ink); white-space: nowrap; }
+.cs-buy-phase-wait .cs-buy-phase-title { color: var(--cs-muted); font-weight: 400; }
+.cs-buy-phase-val { margin-left: auto; min-width: 0; font-size: 13px; color: var(--cs-muted); text-align: right; overflow-wrap: anywhere; }
+.cs-buy-phase-body { display: grid; gap: 10px; padding-left: 36px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.cs-buy-phase-body > .cs-step-actions { gap: 10px 14px; }
+.cs-buy-segs { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
+.cs-buy-seg { flex: 1; height: 4px; border-radius: 2px; background: rgba(0, 0, 0, .1); }
+.cs-buy-seg-done { background: #3fbf88; }
+.cs-buy-seg-ready { background: #2b2b2b; }
+.cs-buy-steptext { font-size: 13.5px; line-height: 1.5; color: var(--cs-ink-2); }
+.cs-buy-donelist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.cs-buy-panel-foot { display: flex; justify-content: flex-end; }
+.cs-buy-panel .cs-tx { margin-top: 0; }
+
+.cs-buy-protect { display: grid; gap: 8px; padding: 14px 16px; border-radius: 12px; background: linear-gradient(180deg, rgba(211, 238, 226, .9), rgba(200, 232, 218, .9)); box-shadow: inset 0 0 0 1px rgba(126, 226, 184, .7), 0 6px 16px -10px rgba(35, 144, 95, .45); }
+.cs-buy-protect-over { background: rgba(255, 255, 255, .3); box-shadow: inset 0 0 0 1px var(--cs-line); }
+.cs-buy-protect-head { display: flex; align-items: center; gap: 8px; font-size: 16px; color: var(--cs-ink); }
+.cs-buy-protect-head b { font-weight: 500; }
+.cs-buy-shield { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--cs-mint-ink); background: rgba(255, 255, 255, .55); }
+.cs-buy-protect-over .cs-buy-shield { color: var(--cs-muted); }
+.cs-buy-protect-left { margin-left: auto; padding: 2px 8px; border-radius: 999px; font: 400 12px/18px var(--cs-mono); font-variant-numeric: tabular-nums; color: var(--cs-mint-ink); background: rgba(255, 255, 255, .55); }
+.cs-buy-protect-text { font-size: 13px; line-height: 1.5; color: var(--cs-ink-2); }
+.cs-buy-protect-rows { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--cs-muted); }
+.cs-buy-protect-rows b { font-weight: 500; color: var(--cs-ink); font-variant-numeric: tabular-nums; }
+
+.cs-buy-finder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px 22px; border-radius: 12px; background: rgba(255, 255, 255, .18); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), 0 0 0 1px rgba(0, 0, 0, .04); }
+.cs-buy-finder-text .cs-note { margin-top: 2px; }
+.cs-buy-finder-more { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.cs-buy-disclosure-body { margin-top: 12px; }
+.cs-buy-disclosure .cs-table-wrap { margin: 12px 0 0; }
+@media (max-width: 1180px) {
+  .cs-buy-main { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .cs-buy-card { grid-template-columns: minmax(0, 1fr); padding: 18px 16px 14px; }
+  .cs-buy-chatpane, .cs-buy-panel { padding: 16px 14px; }
+  .cs-buy-chatpane .cs-chat-log { min-height: 300px; }
+  .cs-buy-chatpane .cs-chat-empty { margin-top: 70px; }
+  .cs-buy-phase-body { padding-left: 0; }
+  .cs-buy-field, .cs-buy-field + .cs-buy-field { flex-basis: 100%; max-width: none; }
+}
+.cs-buy-phase-val .cs-link { font-family: inherit; font-size: inherit; }
