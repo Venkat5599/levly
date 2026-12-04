@@ -76,12 +76,24 @@ export function walletClient(p: Eip1193, account: Address) {
 
 const ABIS: Abi[] = [levlyAbi as Abi, coreAbi as Abi, mockUsdcAbi as Abi];
 
+/** True when the wallet refused because this site is not authorised for the account (EIP-1193 code 4100). */
+export function isUnauthorized(err: unknown): boolean {
+  let e: unknown = err;
+  for (let i = 0; e && i < 12; i++) {
+    if ((e as { code?: number }).code === 4100) return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 /** Human text for a failed wallet or contract call: custom error names first. */
 export function explainError(err: unknown): string {
   let e: unknown = err;
   for (let i = 0; e && i < 12; i++) {
     const x = e as { code?: number; data?: unknown; cause?: unknown; errorName?: string };
     if (x.code === 4001) return "Rejected in the wallet.";
+    if (x.code === 4100) return "Your wallet has not allowed this site to use this account. Open the wallet, connect levly-app.vercel.app to the account shown at the top right (or switch to it), and try again. If you have more than one wallet extension, turn off the others.";
+    if (x.code === 4200) return "Your wallet does not support this request on Hedera testnet. Use a wallet that supports custom EVM networks, such as MetaMask or Rabby.";
     if (x.data && typeof x.data === "object" && typeof (x.data as { errorName?: unknown }).errorName === "string") {
       const d = x.data as { errorName: string; args?: readonly unknown[] };
       return `Reverted: ${d.errorName}${d.args?.length ? `(${d.args.map(String).join(", ")})` : ""}`;

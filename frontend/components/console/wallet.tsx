@@ -8,7 +8,7 @@ import { formatUnits, getAddress, type Address, type Hex } from "viem";
 import { mockUsdcAbi } from "levly-sdk/src/abi";
 import { eventLabel, fieldLabel } from "@/lib/levly/format";
 import { usePopover } from "./popover";
-import { accountUrl, chainTime, ensureHedera, explainError, hederaTestnet, injected, publicClient, sendTx, sendValueTx, txUrl, walletClient, type ContractWrite, type DecodedEvent, type Eip1193, type Sent } from "@/lib/levly/wallet";
+import { accountUrl, chainTime, ensureHedera, explainError, hederaTestnet, isUnauthorized, injected, publicClient, sendTx, sendValueTx, txUrl, walletClient, type ContractWrite, type DecodedEvent, type Eip1193, type Sent } from "@/lib/levly/wallet";
 
 export const fmt6 = (v: bigint | string | null | undefined) => {
   if (v == null || v === "") return "n/a";
@@ -118,40 +118,62 @@ export function WalletProvider({ token, children }: { token: Address | null; chi
     }
   }, [provider]);
 
+  /**
+   * Runs a wallet request; when the wallet answers 4100 (this site is not authorised for the
+   * account), asks the wallet to connect again and retries once with the account it returns.
+   */
+  const authorised = useCallback(
+    async <T,>(fn: (acct: Address) => Promise<T>): Promise<T> => {
+      if (!provider || !account) throw new Error("Connect a wallet first.");
+      try {
+        return await fn(account);
+      } catch (e) {
+        if (!isUnauthorized(e)) throw e;
+        const a = (await provider.request({ method: "eth_requestAccounts" })) as string[];
+        if (!a[0]) throw e;
+        const acct = getAddress(a[0]);
+        setAccount(acct);
+        return fn(acct);
+      }
+    },
+    [provider, account],
+  );
+
   const send = useCallback(
     async (call: ContractWrite, onHash?: (h: Hex) => void) => {
       if (!provider || !account) throw new Error("Connect a wallet first.");
-      const r = await sendTx(provider, account, call, onHash);
+      const r = await authorised((a) => sendTx(provider, a, call, onHash));
       void refresh();
       return r;
     },
-    [provider, account, refresh],
+    [provider, account, refresh, authorised],
   );
 
   const sendValue = useCallback(
     async (to: Address, value: bigint, onHash?: (h: Hex) => void) => {
       if (!provider || !account) throw new Error("Connect a wallet first.");
-      const r = await sendValueTx(provider, account, to, value, onHash);
+      const r = await authorised((a) => sendValueTx(provider, a, to, value, onHash));
       void refresh();
       return r;
     },
-    [provider, account, refresh],
+    [provider, account, refresh, authorised],
   );
 
   const signTypedData = useCallback<WalletCtx["signTypedData"]>(
     async (typed) => {
       if (!provider || !account) throw new Error("Connect a wallet first.");
-      return walletClient(provider, account).signTypedData({ account, ...(typed as object) } as never);
+      return authorised((a) => walletClient(provider, a).signTypedData({ account: a, ...(typed as object) } as never));
     },
-    [provider, account],
+    [provider, account, authorised],
   );
 
   const signMessage = useCallback(
     async (message: string) => {
       if (!provider || !account) throw new Error("Connect a wallet first.");
-      return (await provider.request({ method: "personal_sign", params: [`0x${Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, "0")).join("")}`, account] })) as Hex;
+      const hex = `0x${Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+      return authorised(async (a) => (await provider.request({ method: "personal_sign", params: [hex, a] })) as Hex);
     },
-    [provider, account],
+    [provider, account, authorised],
   );
 
   const value = useMemo<WalletCtx>(

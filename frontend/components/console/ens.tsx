@@ -10,7 +10,7 @@ import { dnsEncode } from "levly-sdk/src/ens";
 import { ensAppUrl, ensErrorWords, ResolverRoles, resolverAbi, TEXT_CONTEXT, TEXT_ENDPOINT, textResource, agentPageUrl } from "@/lib/levly/ens-abi";
 import type { NameReport } from "@/lib/levly/ens-name";
 import type { ShopSummary } from "@/lib/levly/shops";
-import type { Eip1193 } from "@/lib/levly/wallet";
+import { explainError, isUnauthorized, type Eip1193 } from "@/lib/levly/wallet";
 import { Btn, shortHex, useRun, useWallet, type RunState } from "./wallet";
 
 const SEPOLIA_HEX = "0xaa36a7";
@@ -79,12 +79,22 @@ function useEdit(r: NameReport, after: () => void) {
     void run.run(async () => {
       if (!w.provider || !w.account) throw new Error("Connect a wallet first.");
       if (!r.resolver) throw new Error("This name has no resolver.");
+      const send = (acct: Address) => sendSepolia(w.provider!, acct, r.resolver!, functionName, args, run.onHash);
       try {
-        const hash = await sendSepolia(w.provider, w.account, r.resolver, functionName, args, run.onHash);
+        let hash: Hex;
+        try {
+          hash = await send(w.account);
+        } catch (e) {
+          // The wallet has not authorised this site for the account: ask it to connect, retry once.
+          if (!isUnauthorized(e)) throw e;
+          const a = (await w.provider.request({ method: "eth_requestAccounts" })) as string[];
+          if (!a[0]) throw e;
+          hash = await send(getAddress(a[0]));
+        }
         after();
         return { hash };
       } catch (e) {
-        throw new Error(plainError(e));
+        throw new Error(isUnauthorized(e) ? explainError(e) : plainError(e));
       }
     });
   return { run, go };
