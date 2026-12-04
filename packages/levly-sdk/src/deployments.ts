@@ -25,8 +25,10 @@ export function parseDeployment(json: unknown): Deployment {
   const d = json as Record<string, any>;
   if (!d || typeof d !== "object" || !d.params || typeof d.params !== "object") throw new Error("deployment must be an object with params");
   const p = d.params as Record<string, unknown>;
+  const opt = (field: string) => (p[field] !== undefined ? { [field]: num(p[field], `params.${field}`) } : {});
   return {
     chainId: num(d.chainId, "chainId"),
+    ...(d.version !== undefined ? { version: num(d.version, "version") } : {}),
     core: getAddress(d.core),
     levly: getAddress(d.levly),
     token: getAddress(d.token),
@@ -40,6 +42,10 @@ export function parseDeployment(json: unknown): Deployment {
       minJobLifetime: num(p.minJobLifetime, "params.minJobLifetime"),
       finderFeeBps: num(p.finderFeeBps, "params.finderFeeBps"),
       scheduleService: getAddress(p.scheduleService as string),
+      ...opt("keeperTipBps"),
+      ...opt("keeperTipCap"),
+      ...opt("scheduleMargin"),
+      ...opt("scheduledReleaseGas"),
     },
   };
 }

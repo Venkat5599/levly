@@ -1,6 +1,6 @@
-import { encodeAbiParameters, keccak256, type Address, type Hex, type PublicClient } from "viem";
+import { encodeAbiParameters, keccak256, zeroAddress, type Address, type Hex, type PublicClient } from "viem";
 import { levlyAbi } from "./abi";
-import { saleStatusName, type Book, type Point, type Sale } from "./types";
+import { saleStatusName, type Book, type BookFloor, type Point, type Sale } from "./types";
 
 /** `keccak256(abi.encode(seller, deliverable))`, equal to `Levly.bookIdOf`. */
 export function bookIdOf(seller: Address, deliverable: Hex): Hex {
@@ -44,4 +44,19 @@ function toPoint(raw: RawPoint): Point {
 export async function readBook(client: PublicClient, levly: Address, bookId: Hex): Promise<Book> {
   const [live, points] = await client.readContract({ address: levly, abi: levlyAbi, functionName: "getBook", args: [bookId] });
   return { bookId, sales: live.map(toSale), points: points.map(toPoint) };
+}
+
+/**
+ * Lowest stored point price that would level a sale paid at `at` (unix seconds), through the
+ * v4 `currentFloor` view. `found` is false when no stored point overlaps that sale's range.
+ */
+export async function readCurrentFloor(client: PublicClient, levly: Address, bookId: Hex, at: bigint): Promise<BookFloor> {
+  const [floor, found] = await client.readContract({ address: levly, abi: levlyAbi, functionName: "currentFloor", args: [bookId, at] });
+  return { floor, found };
+}
+
+/** Payout wallet bound to `seller` (v4 `payoutOf`), or null when released shares go to the seller key. */
+export async function readPayout(client: PublicClient, levly: Address, seller: Address): Promise<Address | null> {
+  const payout = await client.readContract({ address: levly, abi: levlyAbi, functionName: "payoutOf", args: [seller] });
+  return payout === zeroAddress ? null : payout;
 }

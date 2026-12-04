@@ -7,49 +7,76 @@ export const levlyAbi = [
     "type": "constructor",
     "inputs": [
       {
-        "name": "core_",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "token_",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "window_",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "ackTimeout_",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "maxQuoteTtl_",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "postGrace_",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "minJobLifetime_",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "finderFeeBps_",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "scheduleService_",
-        "type": "address",
-        "internalType": "address"
+        "name": "c",
+        "type": "tuple",
+        "internalType": "struct Levly.Config",
+        "components": [
+          {
+            "name": "core",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "token",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "window",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "ackTimeout",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "maxQuoteTtl",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "postGrace",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "minJobLifetime",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "finderFeeBps",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "scheduleService",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "keeperTipBps",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "keeperTipCap",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "scheduleMargin",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "scheduledReleaseGas",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
       }
     ],
     "stateMutability": "nonpayable"
@@ -87,6 +114,45 @@ export const levlyAbi = [
   {
     "type": "function",
     "name": "FINDER_FEE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "KEEPER_DELAY",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "KEEPER_TIP_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "KEEPER_TIP_CAP",
     "inputs": [],
     "outputs": [
       {
@@ -151,6 +217,19 @@ export const levlyAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_SCHEDULED_GAS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MIN_JOB_LIFETIME",
     "inputs": [],
     "outputs": [
@@ -158,6 +237,19 @@ export const levlyAbi = [
         "name": "",
         "type": "uint64",
         "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "PAYOUT_TYPEHASH",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "stateMutability": "view"
@@ -197,6 +289,19 @@ export const levlyAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "SCHEDULE_MARGIN",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -317,6 +422,29 @@ export const levlyAbi = [
   },
   {
     "type": "function",
+    "name": "bindPayout",
+    "inputs": [
+      {
+        "name": "payout",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "deadline",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "ownerSig",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "bookIdOf",
     "inputs": [
       {
@@ -360,6 +488,52 @@ export const levlyAbi = [
   },
   {
     "type": "function",
+    "name": "changePayout",
+    "inputs": [
+      {
+        "name": "seller",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "newPayout",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "deadline",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "currentPayoutSig",
+        "type": "bytes",
+        "internalType": "bytes"
+      },
+      {
+        "name": "newPayoutSig",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "claim",
+    "inputs": [
+      {
+        "name": "to",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "claim",
     "inputs": [],
     "outputs": [],
@@ -393,6 +567,35 @@ export const levlyAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "currentFloor",
+    "inputs": [
+      {
+        "name": "bookId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "at",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "floor",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "found",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -608,6 +811,78 @@ export const levlyAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "payoutBindingDigest",
+    "inputs": [
+      {
+        "name": "seller",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "payout",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "nonce",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "deadline",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "payoutNonce",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "payoutOf",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -1123,6 +1398,81 @@ export const levlyAbi = [
   },
   {
     "type": "event",
+    "name": "FloorLowered",
+    "inputs": [
+      {
+        "name": "bookId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "newFloor",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "validFrom",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      },
+      {
+        "name": "validUntil",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "KeeperPaid",
+    "inputs": [
+      {
+        "name": "bookId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "keeper",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PayoutBound",
+    "inputs": [
+      {
+        "name": "seller",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "payout",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "PriceLevelled",
     "inputs": [
       {
@@ -1458,6 +1808,16 @@ export const levlyAbi = [
   },
   {
     "type": "error",
+    "name": "PayoutAlreadyBound",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PayoutNotBound",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "PointsFull",
     "inputs": []
   },
@@ -1494,6 +1854,11 @@ export const levlyAbi = [
   },
   {
     "type": "error",
+    "name": "SignatureExpired",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "StringTooLong",
     "inputs": [
       {
@@ -1516,6 +1881,11 @@ export const levlyAbi = [
   {
     "type": "error",
     "name": "WrongToken",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroPayout",
     "inputs": []
   }
 ] as const;

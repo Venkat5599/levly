@@ -10,7 +10,7 @@ import {
   type LocalAccount,
   type WalletClient,
 } from "viem";
-import type { Quote, SignedQuote, WireQuote } from "./types";
+import type { PayoutBinding, Quote, SignedQuote, WireQuote } from "./types";
 
 /** EIP-712 domain of a Levly deployment. */
 export type LevlyDomain = {
@@ -59,6 +59,42 @@ export async function signQuote(wallet: QuoteSigner, domain: LevlyDomain, quote:
     throw new Error("signQuote: wallet must be a local account or a wallet client with an account");
   }
   return { quote, signature, chainId: domain.chainId, levly: domain.verifyingContract };
+}
+
+/** EIP-712 types of the payout binding, matching `Levly.PAYOUT_TYPEHASH`. */
+export const PAYOUT_BINDING_TYPES = {
+  PayoutBinding: [
+    { name: "seller", type: "address" },
+    { name: "payout", type: "address" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+  ],
+} as const;
+
+/** EIP-712 digest of a payout binding; equals `Levly.payoutBindingDigest(seller, payout, nonce, deadline)`. */
+export function payoutBindingDigest(domain: LevlyDomain, binding: PayoutBinding): Hex {
+  return hashTypedData({ domain, types: PAYOUT_BINDING_TYPES, primaryType: "PayoutBinding", message: binding });
+}
+
+/**
+ * Signs a payout binding. The signer must be the payout wallet itself (`binding.payout`) for
+ * `bindPayout`, or the current / new payout wallet for the two signatures of `changePayout`.
+ * Use `nonce = Levly.payoutNonce(seller)` read just before signing.
+ */
+export async function signPayoutBinding(wallet: QuoteSigner, domain: LevlyDomain, binding: PayoutBinding): Promise<Hex> {
+  const typed = { domain, types: PAYOUT_BINDING_TYPES, primaryType: "PayoutBinding" as const, message: binding };
+  if ("type" in wallet && wallet.type === "local") return (wallet as LocalAccount).signTypedData(typed);
+  if ("signTypedData" in wallet && "account" in wallet && "request" in wallet) {
+    const client = wallet as WalletClient;
+    if (!client.account) throw new Error("signPayoutBinding: wallet client has no account");
+    return client.signTypedData({ ...typed, account: client.account });
+  }
+  throw new Error("signPayoutBinding: wallet must be a local account or a wallet client with an account");
+}
+
+/** Recovers the address that signed a payout binding for `domain`. */
+export async function recoverPayoutBindingSigner(domain: LevlyDomain, binding: PayoutBinding, signature: Hex): Promise<Address> {
+  return recoverTypedDataAddress({ domain, types: PAYOUT_BINDING_TYPES, primaryType: "PayoutBinding", message: binding, signature });
 }
 
 /** Recovers the address that signed the quote for its stated chain and Levly contract. */

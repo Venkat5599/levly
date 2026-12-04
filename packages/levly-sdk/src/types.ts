@@ -82,6 +82,8 @@ export type Book = {
 /** Shape of contracts/deployments/<chainId>.json written by script/Deploy.s.sol. */
 export type Deployment = {
   chainId: number;
+  /** Contract revision (4 for deployments with payout binding and keeper tips; absent before). */
+  version?: number;
   core: Address;
   levly: Address;
   token: Address;
@@ -96,5 +98,30 @@ export type Deployment = {
     minJobLifetime: number;
     finderFeeBps: number;
     scheduleService: Address;
+    /** v4: keeper tip in basis points of the seller share */
+    keeperTipBps?: number;
+    /** v4: keeper tip cap per release call, token units */
+    keeperTipCap?: number;
+    /** v4: seconds after the latest releaseAt at which a scheduled release runs */
+    scheduleMargin?: number;
+    /** v4: gas limit of a scheduled release */
+    scheduledReleaseGas?: number;
   };
+};
+
+/** EIP-712 struct `PayoutBinding`, signed by the payout wallet to bind it to a seller key. */
+export type PayoutBinding = {
+  seller: Address;
+  payout: Address;
+  /** `Levly.payoutNonce(seller)` at signing time */
+  nonce: bigint;
+  /** unix seconds; the signature is rejected after it */
+  deadline: bigint;
+};
+
+/** Result of the `currentFloor(bookId, at)` view. */
+export type BookFloor = {
+  /** lowest stored point price that levels a sale paid at `at` (0 when `found` is false) */
+  floor: bigint;
+  found: boolean;
 };
