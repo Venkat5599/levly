@@ -29,11 +29,12 @@ import { chainNow, connectSigner, eventSourceFor, levlyStart, readLevlyInfo, saf
 import { sellerConfig, shopServiceConfig, TOKEN_DECIMALS, type Env } from "../config";
 import { ensRegistrar, localRegistrar } from "../shops/registrar";
 import { ShopService } from "../shops/service";
-import { ShopStore } from "../shops/store";
+import { ShopStore, type ShopRecord } from "../shops/store";
 import { llmFromEnv } from "../llm";
 import { fixedPolicy, isMode, llmPolicy, type Mode, type PricingPolicy, type Turn } from "./policy";
 import { Catalog, type Product, type ProductSource } from "./products";
 import { Watcher } from "./watcher";
+import { agentCard as buildAgentCard } from "levly-ens/identity";
 
 export const MAX_BUYER_MESSAGES = 6;
 export const QUOTE_LIFETIME = 300;
@@ -396,16 +397,40 @@ export function createSellerApp(o: SellerAppOptions) {
   return { handler, sessions };
 }
 
+/** ERC-8004 agent card of a hosted shop (undefined for a failed shop); agentId from the record, else `fallbackId`. */
+export function shopAgentCard(s: ShopRecord, fallbackId?: string) {
+  if (s.status === "failed") return undefined;
+  const id = s.steps.ens.agentId ?? fallbackId;
+  return buildAgentCard({
+    name: s.ensName,
+    description: `Hosted Levly seller ${s.ensName}: ${s.product.title}. ${s.product.summary}`.trim(),
+    web: s.endpoint,
+    ensName: s.ensName,
+    agentId: id === undefined ? null : BigInt(id),
+  });
+}
+
 /**
  * Routes one process's HTTP traffic: /shops* to the shop service, /s/<label>/* to that shop's
  * seller agent (path rewritten to the plain seller routes), everything else to the main seller.
  */
-export function createSellerHub(o: { main: (req: Request) => Promise<Response>; shops?: Pick<ShopService, "handle" | "shopHandler"> }) {
+export function createSellerHub(o: {
+  main: (req: Request) => Promise<Response>;
+  shops?: Pick<ShopService, "handle" | "shopHandler">;
+  /** ERC-8004 agent card of a shop (label) or of the main seller (null); undefined when unknown. */
+  agentCard?: (label: string | null, origin: string) => object | undefined;
+}) {
   return async function hub(req: Request, peerIp = ""): Promise<Response> {
     if (req.method === "OPTIONS") return withCors(new Response(null, { status: 204 }));
     const url = new URL(req.url);
     const p = url.pathname.replace(/\/+$/, "") || "/";
     try {
+      const card = req.method === "GET" ? p.match(/^(?:\/s\/([a-z0-9-]+))?\/\.well-known\/agent-card\.json$/) : null;
+      if (card && o.agentCard) {
+        const body = o.agentCard(card[1] ?? null, url.origin);
+        if (!body) return withCors(json(404, { error: "unknown_shop", message: "no such shop" }));
+        return withCors(json(200, body));
+      }
       if (p === "/shops" || p.startsWith("/shops/")) {
         if (!o.shops) return withCors(json(503, { error: "shops_disabled", message: "hosted shops are not enabled on this server" }));
         return withCors(await o.shops.handle(req, p, clientIp(req, peerIp)));
@@ -484,7 +509,29 @@ export async function startSeller(env: Env = process.env) {
   });
   watcher.start();
   shops?.start(shopCfg!.runnerMs);
-  const hub = createSellerHub({ main: app.handler, shops });
+  // ERC-8004 agent cards. agentIds: the shop record, else AGENT_IDS ("alpha=11604,archnotes=11605").
+  const agentIds = new Map(
+    (env.AGENT_IDS ?? "")
+      .split(",")
+      .map((s) => s.trim().split("=") as [string, string])
+      .filter(([k, v]) => k && /^[0-9]+$/.test(v ?? "")),
+  );
+  const agentCard = (label: string | null, origin: string) => {
+    if (label === null) {
+      const mainLabel = cfg.ensName.split(".")[0]!;
+      const id = agentIds.get(mainLabel);
+      return buildAgentCard({
+        name: cfg.ensName,
+        description: `Levly seller ${cfg.ensName}: negotiates prices for its products, signs EIP-712 quotes and delivers through the Levly contract on Hedera testnet.`,
+        web: self.endpoint ?? origin,
+        ensName: cfg.ensName,
+        agentId: id === undefined ? null : BigInt(id),
+      });
+    }
+    const s = shops?.store.get(label);
+    return s ? shopAgentCard(s, agentIds.get(label)) : undefined;
+  };
+  const hub = createSellerHub({ main: app.handler, shops, agentCard });
   const server = Bun.serve({ port: cfg.port, maxRequestBodySize: 2_000_000, fetch: (req, srv) => hub(req, srv.requestIP(req)?.address ?? "") });
   console.log(
     `[seller] ${cfg.ensName} (${signer.account.address}) on :${server.port}, chain ${info.chainId}, Levly ${info.levly}, policy ${policy.name}, ${catalog.all().length} products, hosted shops ${shops ? `on (${shops.store.all().length})` : "off"}`,
