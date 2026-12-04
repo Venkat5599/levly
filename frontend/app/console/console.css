@@ -606,3 +606,64 @@ select.cs-input { appearance: auto; }
   .cs-buy-field, .cs-buy-field + .cs-buy-field { flex-basis: 100%; max-width: none; }
 }
 .cs-buy-phase-val .cs-link { font-family: inherit; font-size: inherit; }
+
+
+/* ---------- buyer agent page (same checkout look as Buy) ---------- */
+.cs-agent-main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
+.cs-agent-main > * { min-width: 0; }
+.cs-agent-main .cs-buy-panel .cs-buy-panel-head .cs-link { font-size: 12px; }
+.cs-agent-strip { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, .3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 0 0 1px rgba(0, 0, 0, .04); }
+.cs-agent-holds { font-size: 14px; color: var(--cs-ink-2); }
+.cs-agent-holds b { font-weight: 500; color: var(--cs-ink); font-variant-numeric: tabular-nums; }
+.cs-agent-keybody { display: grid; gap: 6px; margin-top: 8px; }
+.cs-agent-keybody .cs-link { overflow-wrap: anywhere; font-size: 12px; }
+.cs-agent-field { flex: none; max-width: none !important; }
+.cs-agent-field .cs-suffix { width: 100%; }
+.cs-agent-field .cs-suffix .cs-input, .cs-agent-hbar .cs-input { width: auto; flex: 1 1 auto; }
+.cs-agent-main .cs-buy-phase-val .cs-textbtn { margin-left: 6px; white-space: nowrap; }
+.cs-agent-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.cs-agent-product { display: grid; gap: 3px; padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, .3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 0 0 1px rgba(0, 0, 0, .04); min-width: 0; }
+.cs-agent-product-title { font-size: 15px; font-weight: 500; line-height: 1.35; color: var(--cs-ink); overflow-wrap: anywhere; }
+.cs-agent-product-meta { font-size: 13px; color: var(--cs-muted); }
+.cs-agent-product .cs-check-ok { color: var(--cs-mint-ink); }
+.cs-agent-hbar { flex: 0 0 150px; }
+.cs-agent-start .cs-btn { height: 44px; padding: 0 22px; font-size: 15px; }
+.cs-agent-result { display: grid; gap: 4px; padding: 12px 14px; border-radius: 10px; font-size: 13.5px; line-height: 1.5; color: var(--cs-ink-2); background: rgba(255, 255, 255, .3); box-shadow: inset 0 0 0 1px var(--cs-line); overflow-wrap: anywhere; }
+.cs-agent-result b { font-size: 15px; font-weight: 500; color: var(--cs-ink); }
+.cs-agent-result-ok { background: linear-gradient(180deg, rgba(211, 238, 226, .9), rgba(200, 232, 218, .9)); box-shadow: inset 0 0 0 1px rgba(126, 226, 184, .7); }
+.cs-agent-result-bad { background: rgba(208, 69, 58, .07); box-shadow: inset 0 0 0 1px rgba(208, 69, 58, .2); }
+.cs-agent-result-bad b { color: #8e2a20; }
+.cs-agent-ledger { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 0 0 1px rgba(0, 0, 0, .04); }
+.cs-agent-ledger > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 12px; min-width: 0; }
+.cs-agent-ledger > div + div { border-top: 1px solid var(--cs-line); }
+.cs-agent-ledger dt { font-size: 13px; color: var(--cs-muted); }
+.cs-agent-ledger dd { margin: 0; font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cs-agent-tl .cs-link { font-family: inherit; font-size: inherit; }
+.cs-agent-foot { display: grid; justify-items: start; gap: 4px; }
+.cs-agent-live .cs-chat-log { min-height: 300px; max-height: 520px; }
+.cs-agent-live .cs-chat-empty { margin-top: 110px; }
+.cs-agent-offer { justify-self: start; padding: 2px 9px; border-radius: 999px; font-size: 12px; color: var(--cs-muted); background: rgba(0, 0, 0, .05); }
+.cs-agent-offer-signed { color: var(--cs-mint-ink); background: var(--cs-mint-bg); }
+.cs-agent-steps { display: grid; gap: 10px; }
+.cs-agent-steps-title { font-size: 14px; font-weight: 500; color: var(--cs-ink); }
+.cs-agent-timeline { list-style: none; margin: 0; padding: 0; display: grid; }
+.cs-agent-tl { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 0 0 14px; font-size: 13.5px; line-height: 1.5; color: var(--cs-ink-2); }
+.cs-agent-timeline .cs-agent-tl:not(:last-child)::before { content: ""; position: absolute; left: 9.5px; top: 22px; bottom: 2px; width: 1px; background: rgba(0, 0, 0, .12); }
+.cs-agent-tl-next { margin: 0; padding-bottom: 0; }
+.cs-agent-tl-text { min-width: 0; overflow-wrap: anywhere; padding-top: 1px; }
+.cs-agent-tl-icon { position: relative; width: 20px; height: 20px; border-radius: 50%; background: rgba(0, 0, 0, .05); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+.cs-agent-tl-info .cs-agent-tl-icon::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--cs-muted); }
+.cs-agent-tl-ok .cs-agent-tl-icon { background: var(--cs-mint-bg); box-shadow: inset 0 0 0 1px rgba(126, 226, 184, .8); }
+.cs-agent-tl-ok .cs-agent-tl-icon::after { content: ""; position: absolute; left: 7px; top: 4px; width: 4px; height: 8px; border-right: 1.8px solid var(--cs-mint-ink); border-bottom: 1.8px solid var(--cs-mint-ink); transform: rotate(45deg); }
+.cs-agent-tl-bad { color: #8e2a20; }
+.cs-agent-tl-bad .cs-agent-tl-icon { background: rgba(208, 69, 58, .1); box-shadow: inset 0 0 0 1px rgba(208, 69, 58, .3); }
+.cs-agent-tl-bad .cs-agent-tl-icon::before, .cs-agent-tl-bad .cs-agent-tl-icon::after { content: ""; position: absolute; left: 9px; top: 5px; width: 1.8px; height: 10px; background: #c0453a; transform: rotate(45deg); }
+.cs-agent-tl-bad .cs-agent-tl-icon::after { transform: rotate(-45deg); }
+.cs-agent-tl-live .cs-agent-tl-icon { background: transparent; box-shadow: none; }
+.cs-agent-tl-live .cs-agent-tl-icon::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; border: 2px solid var(--cs-ink-2); border-right-color: transparent; animation: cs-spin .8s linear infinite; }
+@media (max-width: 1180px) {
+  .cs-agent-main { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .cs-agent-fields { grid-template-columns: minmax(0, 1fr); }
+}

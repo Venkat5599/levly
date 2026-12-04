@@ -15,7 +15,7 @@ import { chainTime, explainError, publicClient, sendLocalTx, sweepHbar } from "@
 import { checkQuote, postQuoteCall, readJob, type Dep, type Seller } from "./buy";
 import { Btn, fmt6, shortHex, TxLink, TxStatus, useRun, useWallet, WalletHint } from "./wallet";
 
-type ShopOpt = { label: string; ensName: string; product: string; title: string; listPrice: string };
+type ShopOpt = { label: string; ensName: string; product: string; title: string; listPrice: string; summary?: string; verified?: boolean; ensText?: string };
 type Line = { at: number; text: string; hash?: string; tone?: "ok" | "bad" };
 type Msg = { from: "buyer" | "seller"; text: string; offer?: string; quote?: WireQuote };
 type AgentState = {
@@ -106,13 +106,31 @@ function Ledger({ addr }: { addr: Address }) {
   const accrued = d?.finder.reduce((n, f) => n + BigInt(f.accrued), 0n) ?? 0n;
   const paid = d?.finder.reduce((n, f) => n + BigInt(f.paid), 0n) ?? 0n;
   return (
-    <div className="cs-metrics cs-metrics-row" data-testid="agent-ledger">
-      <div className="cs-metric"><span>Spent</span><b>{d ? `${fmt6(spent)} test USDC` : "reading"}</b></div>
-      <div className="cs-metric"><span>Refunds received</span><b>{d ? `${fmt6(refunds)} test USDC` : "reading"}</b></div>
-      <div className="cs-metric"><span>Finder fees earned / paid</span><b>{d ? `${fmt6(accrued)} / ${fmt6(paid)}` : "reading"}</b></div>
+    <dl className="cs-agent-ledger" data-testid="agent-ledger">
+      <div><dt>Spent</dt><dd>{d ? `${fmt6(spent)} test USDC` : "reading"}</dd></div>
+      <div><dt>Refunds received</dt><dd>{d ? `${fmt6(refunds)} test USDC` : "reading"}</dd></div>
+      <div><dt>Finder fees</dt><dd>{d ? `${fmt6(accrued)} earned, ${fmt6(paid)} paid` : "reading"}</dd></div>
+    </dl>
+  );
+}
+
+type PhaseState = "done" | "ready" | "wait";
+
+function PhaseHead({ n, state, title, children }: { n: number; state: PhaseState; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="cs-buy-phase-head">
+      <span className="cs-buy-phase-num" aria-hidden="true">{state === "done" ? "\u2713" : n}</span>
+      <span className="cs-buy-phase-title">
+        {title}
+        <span className="cs-sr">{state === "done" ? " (done)" : state === "ready" ? " (now)" : ""}</span>
+      </span>
+      {children}
     </div>
   );
 }
+
+/** HBAR in plain numbers: at most two decimals, no trailing zeros. */
+const fmtHbar = (v: bigint) => Number(formatUnits(v, 18)).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 export function BuyerAgentApp({ dep, shops, modelReady }: { dep: Dep; shops: ShopOpt[]; modelReady: boolean }) {
   const w = useWallet();
@@ -242,126 +260,286 @@ export function BuyerAgentApp({ dep, shops, modelReady }: { dep: Dep; shops: Sho
   const funded = !!b && b.hbar > 0n && b.usdc >= budget && budget > 0n;
   const hbarLow = !!b && b.hbar < parseUnits("1", 18);
 
+  // Layout state only: reopen "What to buy" or "Fund the agent" after they are done.
+  const [edit, setEdit] = useState(false);
+  const [topUp, setTopUp] = useState(false);
+  const editing = edit && !running;
+
+  // The current phase: 1 what to buy (until the agent exists), 2 fund it, 3 run it.
+  const phase = !agent || editing ? 1 : running ? 3 : !funded && (!st.done || topUp) ? 2 : 3;
+  const p1: PhaseState = budgetOk && shop ? "done" : "ready";
+  const p2: PhaseState = !agent ? (p1 === "done" ? "ready" : "wait") : phase === 2 ? "ready" : phase > 2 ? "done" : "wait";
+  const p3: PhaseState = phase === 3 ? "ready" : "wait";
+  // Before the agent exists the choices stay open (with a check once they are valid) next to "Create the agent".
+  const p1Head: PhaseState = phase === 1 && (p1 !== "done" || editing) ? "ready" : "done";
+  // Funding: HBAR for fees first, then the budget. Each is the one primary action while it is next.
+  const hbarSent = (!!b && b.hbar > 0n) || fundGas.state.status === "done" || fundGas.state.status === "error";
+  const fundStep = hbarSent ? 2 : 1;
+  const showHbar = fundStep === 1 || hbarLow || (!!b && b.hbar === 0n && !fundUsdc.busy);
+  const walletShort = w.hbar !== null && gasWei > 0n && w.hbar <= gasWei;
+  const lastLine = st.log[st.log.length - 1];
+  const sweepInResult = !!st.done && phase === 3;
+  const holds = b ? `${fmtHbar(b.hbar)} HBAR and ${fmt6(b.usdc)} test USDC` : null;
+
+  const sweepBtn = agent && (
+    <Btn
+      primary={sweepInResult && !funded && !!b && (b.usdc > 0n || b.hbar > 0n)}
+      disabled={!w.account || running || !b || (b.usdc === 0n && b.hbar === 0n)}
+      busy={sweep.busy}
+      testId="agent-sweep"
+      onClick={() =>
+        void sweep.run(async () => {
+          const usdc = (await publicClient.readContract({ address: dep.token, abi: mockUsdcAbi, functionName: "balanceOf", args: [agent.address] })) as bigint;
+          let last: Hex | undefined;
+          if (usdc > 0n) last = (await sendLocalTx(agent, { address: dep.token, abi: mockUsdcAbi, functionName: "transfer", args: [w.account!, usdc] })).hash;
+          const h = await sweepHbar(agent, w.account!);
+          void reloadBal();
+          void w.refresh();
+          return { hash: h?.hash ?? last, note: `Returned ${fmt6(usdc)} test USDC${h ? " and the HBAR" : ""} to your wallet.` };
+        })
+      }
+    >
+      Return what is left to my wallet
+    </Btn>
+  );
+
   return (
     <>
       <WalletHint />
-      {!modelReady && <p className="cs-error">The buyer agent&apos;s model is not configured on this server, so the agent cannot negotiate.</p>}
-      <div className="cs-agentgrid">
-        <section className="cs-board cs-board-flow" aria-label="Set up the agent">
-          <h2 className="cs-section-title cs-mb">1. Tell it what to buy</h2>
-          <div className="cs-form">
-            <div className="cs-fieldset">
-              <label className="cs-label" htmlFor="agent-shop">Shop and product</label>
-              <select id="agent-shop" className="cs-input" value={shop?.label ?? ""} onChange={(e) => set((p) => ({ ...p, shop: e.target.value }))} disabled={running}>
-                {shops.map((s) => (
-                  <option key={s.label} value={s.label}>{s.ensName}: {s.title} (list {s.listPrice})</option>
-                ))}
-              </select>
-            </div>
-            <div className="cs-form-row">
-              <div className="cs-fieldset">
-                <label className="cs-label" htmlFor="agent-budget">Budget, test USDC</label>
-                <input id="agent-budget" className="cs-input" value={st.budget} inputMode="decimal" onChange={(e) => set((p) => ({ ...p, budget: e.target.value.trim() }))} disabled={running} />
-                <span className="cs-help">The agent never pays more. This limit is checked in code, not left to the model.</span>
-              </div>
-              <div className="cs-fieldset">
-                <label className="cs-label" htmlFor="agent-style">Style</label>
-                <select id="agent-style" className="cs-input" value={st.style} onChange={(e) => set((p) => ({ ...p, style: e.target.value }))} disabled={running}>
-                  {STYLES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+      {!modelReady && <p className="cs-error">The buyer agent&apos;s model is not set up on this server, so the agent cannot haggle.</p>}
+      <div className="cs-agent-main">
+        <aside className="cs-buy-panel" aria-label="Set up your agent">
+          <div className="cs-buy-panel-head">
+            <h2 className="cs-buy-pane-title">Set up your agent</h2>
+            {agent && <span className="cs-muted cs-small">Agent <a className="cs-link cs-mono" href={`https://hashscan.io/testnet/account/${agent.address}`} target="_blank" rel="noopener">{shortHex(agent.address)}</a></span>}
           </div>
 
-          <h2 className="cs-section-title cs-gap cs-mb">2. Give it a wallet</h2>
-          {!agent ? (
-            <div className="cs-step-actions">
-              <Btn primary disabled={!w.account} onClick={() => set((p) => ({ ...p, pk: generatePrivateKey() }))} testId="agent-create">Create the agent&apos;s key</Btn>
-              <span className="cs-muted">{w.account ? "A new key, made and kept in this tab only." : "Connect a wallet first."}</span>
-            </div>
-          ) : (
-            <div className="cs-flow">
-              <div className="cs-metrics" data-testid="agent-key">
-                <div className="cs-metric"><span>Agent address</span><a className="cs-link cs-mono" href={`https://hashscan.io/testnet/account/${agent.address}`} target="_blank" rel="noopener">{shortHex(agent.address)}</a></div>
-                <div className="cs-metric"><span>HBAR for gas</span><b>{b ? Number(formatUnits(b.hbar, 18)).toFixed(2) : "reading"}</b></div>
-                <div className="cs-metric"><span>Test USDC</span><b>{b ? fmt6(b.usdc) : "reading"}</b></div>
-              </div>
-              {w.hbar !== null && gasWei > 0n && w.hbar <= gasWei && <p className="cs-error" role="alert">Your wallet holds {formatUnits(w.hbar, 18).slice(0, 6)} HBAR. Send less, or add HBAR to your wallet first.</p>}
-              <p className="cs-note">The key lives in this tab until you close it. Fund it with a little HBAR for gas and your budget; take back what is left at the end.</p>
-              <div className="cs-step-actions">
-                <input className="cs-input cs-input-sm" value={st.gas} onChange={(e) => set((p) => ({ ...p, gas: e.target.value.trim() }))} aria-label="HBAR to send" inputMode="decimal" />
-                <Btn disabled={!w.account || !w.onHedera || gasWei === 0n || (w.hbar !== null && w.hbar <= gasWei)} busy={fundGas.busy} testId="agent-fund-hbar" onClick={() => void fundGas.run(async () => { const r = await w.sendValue(agent.address, gasWei, fundGas.onHash); void reloadBal(); return r; })}>
-                  Send {st.gas} HBAR for gas
-                </Btn>
-                <Btn disabled={!w.account || !w.onHedera || !budgetOk} busy={fundUsdc.busy} testId="agent-fund-usdc" onClick={() => void fundUsdc.run(async () => { const r = await w.send({ address: dep.token, abi: mockUsdcAbi, functionName: "transfer", args: [agent.address, budget] }, fundUsdc.onHash); void reloadBal(); return r; })}>
-                  Send {st.budget} test USDC budget
-                </Btn>
-              </div>
-              <TxStatus state={fundGas.state} />
-              <TxStatus state={fundUsdc.state} />
+          {agent && (
+            <div className="cs-agent-strip" data-testid="agent-key">
+              <p className="cs-agent-holds">{holds ? <>Agent holds <b>{fmtHbar(b!.hbar)} HBAR</b> and <b>{fmt6(b!.usdc)} test USDC</b></> : "Reading the agent's balance..."}</p>
+              <details className="cs-buy-disclosure">
+                <summary>Agent key</summary>
+                <div className="cs-buy-disclosure-body cs-agent-keybody">
+                  <p className="cs-small">Address <a className="cs-link cs-mono" href={`https://hashscan.io/testnet/account/${agent.address}`} target="_blank" rel="noopener">{agent.address}</a></p>
+                  <p className="cs-note">The key lives in this tab until you close it. Fund it with a little HBAR for fees and your budget; take back what is left at the end.</p>
+                </div>
+              </details>
             </div>
           )}
 
-          <h2 className="cs-section-title cs-gap cs-mb">3. Let it haggle and buy</h2>
-          <div className="cs-step-actions">
-            <Btn primary disabled={!agent || !funded || running || !modelReady || !shop} busy={running} onClick={() => void run()} testId="agent-start">
-              {st.done ? "Run it again" : "Start the agent"}
-            </Btn>
-            {running && <Btn onClick={() => (stop.current = true)}>Stop</Btn>}
-            {agent && !funded && <span className="cs-muted">{hbarLow && b?.hbar === 0n ? "Send HBAR for gas first." : "Fund the budget first."}</span>}
-          </div>
-        </section>
+          <ol className="cs-buy-phases">
+            {/* 1. What to buy */}
+            <li className={`cs-buy-phase cs-buy-phase-${p1Head}`}>
+              <PhaseHead n={1} state={p1Head} title="What to buy">
+                {phase !== 1 && shop && (
+                  <span className="cs-buy-phase-val">
+                    {shop.ensName}, up to {st.budget} test USDC
+                    <button type="button" className="cs-textbtn" disabled={running} onClick={() => setEdit(true)}>Change</button>
+                  </span>
+                )}
+              </PhaseHead>
+              {phase === 1 && (
+                <div className="cs-buy-phase-body">
+                  <div className="cs-buy-field cs-agent-field">
+                    <label className="cs-buy-label" htmlFor="agent-shop">Shop</label>
+                    <select id="agent-shop" className="cs-input" value={shop?.label ?? ""} onChange={(e) => set((p) => ({ ...p, shop: e.target.value }))} disabled={running}>
+                      {shops.map((s) => (
+                        <option key={s.label} value={s.label}>{s.ensName}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {shop && (
+                    <div className="cs-agent-product">
+                      <b className="cs-agent-product-title">{shop.title}</b>
+                      <span className="cs-agent-product-meta">List price {shop.listPrice} test USDC</span>
+                      {shop.verified !== undefined && (
+                        <span className={shop.verified ? "cs-check cs-check-ok cs-agent-product-meta" : "cs-check cs-check-bad cs-agent-product-meta"}>
+                          <i aria-hidden="true">{shop.verified ? "\u2713" : "\u2717"}</i>
+                          {shop.verified ? `Verified on ENS as ${shop.ensName}` : `Not verified on ENS yet`}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {shops.length === 0 && <p className="cs-muted cs-small">No shop is open right now.</p>}
+                  <div className="cs-agent-fields">
+                    <div className="cs-buy-field cs-agent-field">
+                      <label className="cs-buy-label" htmlFor="agent-budget">Budget</label>
+                      <div className="cs-suffix">
+                        <input id="agent-budget" className="cs-input" value={st.budget} inputMode="decimal" onChange={(e) => set((p) => ({ ...p, budget: e.target.value.trim() }))} disabled={running} />
+                        <span className="cs-suffix-text">test USDC</span>
+                      </div>
+                    </div>
+                    <div className="cs-buy-field cs-agent-field">
+                      <label className="cs-buy-label" htmlFor="agent-style">Style</label>
+                      <select id="agent-style" className="cs-input" value={st.style} onChange={(e) => set((p) => ({ ...p, style: e.target.value }))} disabled={running}>
+                        {STYLES.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <p className="cs-muted cs-small">{budgetOk ? "The agent never pays more than your budget. The limit is checked in code, not left to the AI." : "Enter a budget, for example 8."}</p>
+                  {editing && (
+                    <div className="cs-step-actions">
+                      <Btn onClick={() => setEdit(false)}>Done</Btn>
+                    </div>
+                  )}
+                </div>
+              )}
+            </li>
 
-        <section className="cs-board cs-board-flow" aria-label="What the agent is doing">
-          <h2 className="cs-section-title cs-mb">Live</h2>
-          <div className="cs-chat-log cs-agent-log" aria-live="polite" data-testid="agent-chat">
-            {st.transcript.length === 0 && <p className="cs-muted cs-chat-empty">The conversation between your agent and the shop&apos;s AI seller appears here.</p>}
+            {/* 2. Fund the agent */}
+            <li className={`cs-buy-phase cs-buy-phase-${p2}`}>
+              <PhaseHead n={2} state={p2} title="Fund the agent">
+                {p2 === "done" && holds && (
+                  <span className="cs-buy-phase-val">
+                    {holds}
+                    {fundUsdc.state.hash && <>, <TxLink hash={fundUsdc.state.hash} label="see transaction" /></>}
+                    {!running && st.done && !funded && (
+                      <>
+                        {" "}
+                        <button type="button" className="cs-textbtn" onClick={() => setTopUp(true)}>Add funds</button>
+                      </>
+                    )}
+                  </span>
+                )}
+              </PhaseHead>
+              {!agent && !editing && (
+                <div className="cs-buy-phase-body">
+                  <p className="cs-buy-steptext">The agent gets its own wallet, made in this tab. You fund it from your wallet and take back what is left at the end.</p>
+                  <div className="cs-step-actions">
+                    <Btn primary disabled={!w.account} onClick={() => set((p) => ({ ...p, pk: generatePrivateKey() }))} testId="agent-create">Create the agent</Btn>
+                    {!w.account && <span className="cs-muted cs-small">Connect a wallet first.</span>}
+                  </div>
+                </div>
+              )}
+              {agent && phase === 2 && (
+                <div className="cs-buy-phase-body">
+                  <ol className="cs-buy-segs" aria-label="Funding progress">
+                    <li className={`cs-buy-seg cs-buy-seg-${fundStep > 1 ? "done" : "ready"}`} title="HBAR for fees"><span className="cs-sr">HBAR for fees</span></li>
+                    <li className={`cs-buy-seg cs-buy-seg-${funded ? "done" : fundStep === 2 ? "ready" : "wait"}`} title="Your budget"><span className="cs-sr">Your budget</span></li>
+                  </ol>
+                  <p className="cs-buy-steptext">
+                    {fundStep === 1 ? "Step 1 of 2: send HBAR so the agent can pay its network fees. 10 is plenty." : `Step 2 of 2: send your budget of ${st.budget} test USDC. The agent never spends more.`}
+                  </p>
+                  {showHbar && (
+                    <div className="cs-step-actions">
+                      <div className="cs-suffix cs-agent-hbar">
+                        <input className="cs-input" value={st.gas} onChange={(e) => set((p) => ({ ...p, gas: e.target.value.trim() }))} aria-label="HBAR to send" inputMode="decimal" />
+                        <span className="cs-suffix-text">HBAR</span>
+                      </div>
+                      <Btn primary={fundStep === 1} disabled={!w.account || !w.onHedera || gasWei === 0n || (w.hbar !== null && w.hbar <= gasWei)} busy={fundGas.busy} testId="agent-fund-hbar" onClick={() => void fundGas.run(async () => { const r = await w.sendValue(agent.address, gasWei, fundGas.onHash); void reloadBal(); return r; })}>
+                        {fundStep === 1 ? `Send ${st.gas} HBAR for fees` : `Send ${st.gas} more HBAR`}
+                      </Btn>
+                    </div>
+                  )}
+                  {walletShort && showHbar && <p className="cs-bad" role="alert">Your wallet holds {formatUnits(w.hbar!, 18).slice(0, 6)} HBAR. Send less, or add HBAR to your wallet first.</p>}
+                  {fundStep === 2 && (
+                    <div className="cs-step-actions">
+                      <Btn primary disabled={!w.account || !w.onHedera || !budgetOk} busy={fundUsdc.busy} testId="agent-fund-usdc" onClick={() => void fundUsdc.run(async () => { const r = await w.send({ address: dep.token, abi: mockUsdcAbi, functionName: "transfer", args: [agent.address, budget] }, fundUsdc.onHash); void reloadBal(); return r; })}>
+                        Send {st.budget} test USDC
+                      </Btn>
+                    </div>
+                  )}
+                  <TxStatus state={fundGas.state} />
+                  <TxStatus state={fundUsdc.state} />
+                </div>
+              )}
+            </li>
+
+            {/* 3. Run */}
+            <li className={`cs-buy-phase cs-buy-phase-${p3}`}>
+              <PhaseHead n={3} state={p3} title="Run" />
+              {phase === 3 && (
+                <div className="cs-buy-phase-body">
+                  {!st.done && !running && <p className="cs-buy-steptext">The agent checks the shop on ENS, haggles with its AI seller, and buys only at or under {st.budget} test USDC. You can watch it on the right.</p>}
+                  {running && <p className="cs-buy-steptext">The agent is working. Follow along on the right.</p>}
+                  {st.done && !running && (
+                    <div className={st.done === "bought" ? "cs-agent-result cs-agent-result-ok" : st.done === "failed" ? "cs-agent-result cs-agent-result-bad" : "cs-agent-result"} role="status">
+                      <b>{st.done === "bought" ? (lastLine?.text ?? "Bought.").replace(/\.$/, "") : st.done === "no-deal" ? "No deal within your budget" : "The agent stopped"}</b>
+                      <span>
+                        {st.done === "bought" ? "The file was checked and the purchase settled. A lower price found later is refunded to the agent." : st.done === "no-deal" ? lastLine?.text ?? "Nothing was bought." : lastLine?.text ?? "Something went wrong."}
+                      </span>
+                      {st.jobId && <span className="cs-muted cs-small">Purchase #{st.jobId}. It is listed under My account for the agent&apos;s address.</span>}
+                    </div>
+                  )}
+                  {st.done && agent && <Ledger addr={agent.address} />}
+                  <div className="cs-step-actions">
+                    {sweepInResult && sweepBtn}
+                    <span className={st.done ? undefined : "cs-agent-start"}>
+                      <Btn primary={!st.done || funded} disabled={!agent || !funded || running || !modelReady || !shop} busy={running} onClick={() => { setTopUp(false); setEdit(false); void run(); }} testId="agent-start">
+                        {st.done ? "Run it again" : "Start the agent"}
+                      </Btn>
+                    </span>
+                    {running && <Btn onClick={() => (stop.current = true)}>Stop</Btn>}
+                  </div>
+                  {agent && !funded && !running && (
+                    <p className="cs-muted cs-small">
+                      {hbarLow && b?.hbar === 0n ? "Send HBAR for fees first." : st.done ? "To run it again, top up the budget." : "Fund the budget first."}{" "}
+                      <button type="button" className="cs-textbtn" onClick={() => setTopUp(true)}>Add funds</button>
+                    </p>
+                  )}
+                  {sweepInResult && <TxStatus state={sweep.state} />}
+                </div>
+              )}
+            </li>
+          </ol>
+
+          {agent && !sweepInResult && ((!!b && (b.usdc > 0n || b.hbar > 0n)) || sweep.state.status !== "idle") && (
+            <div className="cs-agent-foot">
+              {sweepBtn}
+              <TxStatus state={sweep.state} />
+            </div>
+          )}
+        </aside>
+
+        <section className="cs-buy-chatpane cs-agent-live" aria-label="What the agent is doing">
+          <header>
+            <h2 className="cs-buy-pane-title">Live</h2>
+            <p className="cs-muted cs-buy-pane-sub">Your agent and {shop?.ensName ?? "the shop"} haggle here, then each step of the purchase is listed below.</p>
+          </header>
+          <div className="cs-chat-log" aria-live="polite" data-testid="agent-chat">
+            {st.transcript.length === 0 && (
+              <div className="cs-muted cs-chat-empty">
+                <b>{running ? "Checking the shop..." : "Start the agent to watch it haggle here."}</b>
+              </div>
+            )}
             {st.transcript.map((t, i) => (
               <div key={i} className={t.from === "buyer" ? "cs-msg cs-msg-me" : "cs-msg"}>
                 <div className="cs-msg-who">{t.from === "buyer" ? "Your agent" : shop?.ensName ?? "Seller"}</div>
                 <div className="cs-msg-text">{t.text}</div>
-                {t.offer && <div className="cs-note">{t.quote ? `Signed quote at ${t.offer} test USDC` : `Offer ${t.offer}, not signed`}</div>}
+                {t.offer && <div className={t.quote ? "cs-agent-offer cs-agent-offer-signed" : "cs-agent-offer"}>{t.quote ? `Signed offer: ${t.offer} test USDC` : `Offer of ${t.offer} test USDC, not signed`}</div>}
               </div>
             ))}
           </div>
-          {st.log.length > 0 && (
-            <ul className="cs-steplog" data-testid="agent-log">
-              {st.log.map((l, i) => (
-                <li key={i} className={l.tone === "bad" ? "cs-bad" : l.tone === "ok" ? "cs-okline" : undefined}>
-                  {l.text} {l.hash && <TxLink hash={l.hash} label="HashScan" />}
-                </li>
-              ))}
-            </ul>
-          )}
-          {agent && (
-            <>
-              <h3 className="cs-h3 cs-gap">The agent&apos;s ledger</h3>
-              <Ledger addr={agent.address} />
-              <div className="cs-step-actions cs-gap">
-                <Btn
-                  disabled={!w.account || running || !b || (b.usdc === 0n && b.hbar === 0n)}
-                  busy={sweep.busy}
-                  testId="agent-sweep"
-                  onClick={() =>
-                    void sweep.run(async () => {
-                      const usdc = (await publicClient.readContract({ address: dep.token, abi: mockUsdcAbi, functionName: "balanceOf", args: [agent.address] })) as bigint;
-                      let last: Hex | undefined;
-                      if (usdc > 0n) last = (await sendLocalTx(agent, { address: dep.token, abi: mockUsdcAbi, functionName: "transfer", args: [w.account!, usdc] })).hash;
-                      const h = await sweepHbar(agent, w.account!);
-                      void reloadBal();
-                      void w.refresh();
-                      return { hash: h?.hash ?? last, note: `Returned ${fmt6(usdc)} test USDC${h ? " and the HBAR" : ""} to your wallet.` };
-                    })
-                  }
-                >
-                  Return leftover funds to my wallet
-                </Btn>
-                {st.jobId && <span className="cs-muted">Last purchase: job #{st.jobId}. It appears under My shops and purchases for the agent&apos;s address.</span>}
-              </div>
-              <TxStatus state={sweep.state} />
-            </>
+          {(st.log.length > 0 || running) && (
+            <div className="cs-agent-steps">
+              <h3 className="cs-agent-steps-title">Steps</h3>
+              {st.log.length > 0 && (
+                <ol className="cs-agent-timeline" data-testid="agent-log">
+                  {st.log.map((l, i) => {
+                    const live = running && i === st.log.length - 1 && !l.tone;
+                    const passed = i < st.log.length - 1 && st.log.slice(i + 1).every((x) => x.tone !== "bad");
+                    const kind = l.tone === "bad" ? "bad" : l.tone === "ok" || passed ? "ok" : live ? "live" : "info";
+                    return (
+                      <li key={i} className={`cs-agent-tl cs-agent-tl-${kind}`}>
+                        <span className="cs-agent-tl-icon" aria-hidden="true"></span>
+                        <span className="cs-agent-tl-text">
+                          {l.text}
+                          {l.hash && <> <TxLink hash={l.hash} label="see transaction" /></>}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+              {running && (st.log.length === 0 || !!st.log[st.log.length - 1]!.tone) && (
+                <p className="cs-agent-tl cs-agent-tl-live cs-agent-tl-next">
+                  <span className="cs-agent-tl-icon" aria-hidden="true"></span>
+                  <span className="cs-agent-tl-text cs-muted">Working on the next step...</span>
+                </p>
+              )}
+            </div>
           )}
         </section>
       </div>
