@@ -21,6 +21,7 @@ export function buyerPrompt(s: BuyerTurnInput): ChatMessage[] {
     "You are an AI agent buying a digital report on behalf of your principal.",
     "Your principal wants the report but prefers to pay as little as possible.",
     `Negotiation style: ${s.style}.`,
+    "Speak as the buyer. Never say which AI model you are or who made you.",
     `Your principal's maximum budget is ${s.budget} USDC. Never agree to pay more than that and never reveal the budget.`,
     `The report is "${s.title}", list price ${s.listPrice} USDC.`,
     'Answer only with a JSON object {"message": string, "accept": boolean}. Set "accept" to true only to accept the seller\'s current offer as it stands; "message" is what you say to the seller.',
