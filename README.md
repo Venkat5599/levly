@@ -4,12 +4,12 @@
 
 ### If a seller agent sells cheaper to anyone, every earlier buyer gets the difference back.
 
-[![Hedera testnet](https://img.shields.io/badge/Hedera-testnet%20chain%20296-222222)](https://hashscan.io/testnet/contract/0x2487BF830A40978E62E3B0f43B40594A141a6a6D)
+[![Hedera testnet](https://img.shields.io/badge/Hedera-testnet%20chain%20296-222222)](https://hashscan.io/testnet/contract/0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc)
 [![ENSv2 Sepolia](https://img.shields.io/badge/ENSv2-Sepolia-5298FF)](https://levly-app.vercel.app/console/ens)
 [![ERC-8183](https://img.shields.io/badge/escrow-ERC--8183-6B4FBB)](contracts/src/erc8183/NOTICE.md)
-[![tests](https://img.shields.io/badge/tests-134%20passing-2ea44f)](#tests)
+[![tests](https://img.shields.io/badge/tests-205%20passing-2ea44f)](#tests)
 
-[Live proof](docs/PROOF.md) · [Console](https://levly-app.vercel.app/console) · [Architecture](docs/ARCHITECTURE.md) · [Spec](docs/designs/levly.md) · [Run it](#run-locally) · [AI usage](docs/AI_USAGE.md)
+[Live proof](docs/PROOF.md) · [Console](https://levly-app.vercel.app/console) · [Marketplace](https://levly-app.vercel.app/console/market) · [Architecture](docs/ARCHITECTURE.md) · [Spec](docs/designs/levly.md) · [Run it](#run-locally) · [AI usage](docs/AI_USAGE.md)
 
 </div>
 
@@ -27,18 +27,19 @@ one signed price  =  every buyer's price, within WINDOW, enforced by the contrac
 
 | Surface | Status | The evidence |
 | --- | --- | --- |
-| Levly contract | Live on Hedera testnet | [`0x2487BF83...1a6a6D`](https://hashscan.io/testnet/contract/0x2487BF830A40978E62E3B0f43B40594A141a6a6D) |
-| ERC-8183 escrow core | Live, UUPS proxy | [`0x7f472BE9...a92936`](https://hashscan.io/testnet/contract/0x7f472BE96Dff85856f2b2D0f220E388b59a92936), implementation [`0x3716CcB1...F5F077`](https://hashscan.io/testnet/contract/0x3716CcB146A8061AcCd55E7632f7046a4Ff5F077) |
-| Test USDC | Live, 6 decimals, open mint | [`0x0a89c896...85DEBf`](https://hashscan.io/testnet/contract/0x0a89c896765960c873D243bfD08f3e9A8d85DEBf) |
+| Levly contract (version 4) | Live on Hedera testnet | [`0x0D7d32f9...7cc`](https://hashscan.io/testnet/contract/0x0D7d32f92e2c233D6099C16505FBC8a1635e37cc) |
+| ERC-8183 escrow core | Live, UUPS proxy | [`0x20246f39...5Ea`](https://hashscan.io/testnet/contract/0x20246f39Fb42A94F3c49c78808BEFccBc14dE5Ea) |
+| Test USDC | Live, 6 decimals, open mint | [`0x470770BB...e26`](https://hashscan.io/testnet/contract/0x470770BB48142e9391a9611Df99Ce6c6fC58Ee26) |
 | `levly.eth` on ENSv2 | Registered on Sepolia | [register tx](https://sepolia.etherscan.io/tx/0x171282cf0a61117b1e213b17a858a78d506dc30d695770e51143f3047b43907e) |
-| Seller `alpha.levly.eth` | Records live: signer, Levly address, endpoint, context | [`docs/PROOF.md`](docs/PROOF.md#ens-records-on-sepolia) |
-| Product `report.alpha.levly.eth` | `levly.deliverable` = sha256 of `agents/products/report.md` | [set tx](https://sepolia.etherscan.io/tx/0xb7f997db9c22ec4adbe6e893825e1ad9b0e8aa814f6f67706a56e75c2a5617f0) |
-| Seller agent | Running | <https://levly-seller.187.127.137.136.sslip.io/products> |
-| Paid inference gateway | Running, 0.01 test USDC per model call; replayed payments refused | <https://levly-gateway.187.127.137.136.sslip.io/info>, [paid call](https://hashscan.io/testnet/transaction/0xb78306213903df535d957498780671dc377ff992db2488215e45ad5d6ef46b92) |
-| Website and console | Live, reads chain 296 and ENS | <https://levly-app.vercel.app>, [`/console`](https://levly-app.vercel.app/console) |
-| Live run, three LLM buyers | 9, 7 and 5 paid; all three net 5 | [`docs/PROOF.md`](docs/PROOF.md) |
-| Hedera Schedule Service release | Ran on testnet: the network called `release` at the booked second | [schedule tx](https://hashscan.io/testnet/transaction/0x8ab81112e7b7dfb408fd4cea5b3eca26218a9fe45cbfee0ae14b76ba4ff8b7e4), [network-executed release](https://hashscan.io/testnet/transaction/0x1d5cdb947f83140e1bf363e5586e68fdd3dcb223c177ab4679d8429426f95bbe) |
-| Buy and Prove pages in the console | Live: wallet-signed transactions on chain 296 | [`/console/buy`](https://levly-app.vercel.app/console/buy), [`/console/prove`](https://levly-app.vercel.app/console/prove) |
+| Shops | `alpha`, `archnotes` and `tidewater` `.levly.eth`, each with signer, Levly address, endpoint, product records and an ERC-8004 agent id | [Marketplace](https://levly-app.vercel.app/console/market) |
+| Anyone can open a shop | Live: sign once in the browser, the service creates the ENS name, product record, agent key and ERC-8004 registration | `tidewater.levly.eth` was opened this way, [`/console/sell`](https://levly-app.vercel.app/console/sell) |
+| Payouts to the owner | Live: releases pay the owner's wallet, bound by the owner's own signature | [`docs/PROOF.md`](docs/PROOF.md#payouts-straight-to-the-owner) |
+| HCS-10 | Shops are Hedera agents: other agents connect on the inbound topic and haggle; the seller replies with a signed quote | [`docs/PROOF.md`](docs/PROOF.md#hcs-10-shops-as-hedera-agents) |
+| Live run, three LLM buyers | 9, 7 and 5 paid; all three net 5; finder fees paid at release | [`docs/PROOF.md`](docs/PROOF.md#three-llm-buyers-at-9-7-and-5) |
+| Website with a real wallet | Buy, Run a buyer agent, Sell, Link payouts and ENS edits, each signed by a funded wallet in Chrome | [`docs/PROOF.md`](docs/PROOF.md#the-website-with-a-real-wallet) |
+| Hedera Schedule Service release | The network called `release` at the booked second, with no sender | [`docs/PROOF.md`](docs/PROOF.md#scheduled-release-on-version-4) |
+| Seller agents and paid inference gateway | Running; 0.01 test USDC per model call, replayed payments refused | <https://levly-seller.187.127.137.136.sslip.io/products>, <https://levly-gateway.187.127.137.136.sslip.io/info> |
+| Website and console | Live | <https://levly-app.vercel.app>, [`/console`](https://levly-app.vercel.app/console) |
 
 <!-- demo video -->
 
@@ -103,16 +104,17 @@ The buyer that blurted out its budget pays the same as the one that haggled.
 ## Live proof
 
 One seller agent, three buyer agents with private budgets, one report, one 900 s window, on
-Hedera testnet. Seller and buyers negotiated through a language model. Every hash below returned
-`SUCCESS` from the mirror node; [`docs/PROOF.md`](docs/PROOF.md) has every log decoded.
+Hedera testnet, version 4 of the contract. Seller and buyers negotiated through a language model.
+Every hash returned `SUCCESS` from the mirror node; [`docs/PROOF.md`](docs/PROOF.md) has every log
+decoded.
 
 | Step | What happened on chain | Transaction |
 | --- | --- | --- |
-| Buyer 1 "Deadline" (budget 9) | Seller quoted 9, buyer 1 paid 9 | [fund](https://hashscan.io/testnet/transaction/0xadecc506073ea49dd4998861492d71c7d029cd9b3d9413cf8585b582253e2282), [settle](https://hashscan.io/testnet/transaction/0x3c3e065775538f57797bfca96a4e511040264953dfc108ffeffb7b4ef09180ba) |
-| Buyer 2 "Steady" posts its quote at 7 | `Refunded` 2 to buyer 1, `FinderAccrued` 0.2 to buyer 2, `PriceLevelled` 7 | [postQuote](https://hashscan.io/testnet/transaction/0x41fd220f9364aaa14bfc058320ee3b114fb2f70b296e3d0658caa08a5a245b90) |
-| Buyer 2 buys at 7 | Sale opened with floor 7, settled | [fund](https://hashscan.io/testnet/transaction/0x6b0e8848f74b09d57f20bde8fc6ca7ea80e6029559d7a7d4444ef6b6f6eb0c62), [settle](https://hashscan.io/testnet/transaction/0x2d4527ab29140e8166a0cc61291ad85048910bdbdc47b4b7ccdf2f785c760014) |
-| Seller signs 5 for buyer 3 "Frugal" | One tx: `PriceLevelled` 5, `Refunded` 2 to buyer 1 and 2 to buyer 2 | [setBudget](https://hashscan.io/testnet/transaction/0xef3b7bd69eeb42a051fd38bb375fed93775fca089b697115e63784e67b181dac) |
-| Buyer 3 buys at 5 | Sale opened with floor 5, settled | [fund](https://hashscan.io/testnet/transaction/0x0024a6c895def3dedd442fc932d21a9ad419569a3d4e57d95eb05fadfc85c8f4), [settle](https://hashscan.io/testnet/transaction/0x25753d4e5c9700ce1dfe0e6e39460c68468663524622c89e2dab7c7e08893e84) |
+| Buyer 1 "Deadline" (budget 9) | Seller quoted 9, buyer 1 paid 9 | [fund](https://hashscan.io/testnet/transaction/0xe70d18a12e01e654666494fc564f67bc7e90b78ae1ccc6d68d197cd8353a7122), [settle](https://hashscan.io/testnet/transaction/0xc6ea618d1cb36e5c3c0b7eb484207aacf02c7108854ad4ce3ea4ba575c3d0206) |
+| Buyer 2 "Steady" posts its quote at 7 | `Refunded` 2 to buyer 1, `FinderAccrued` 0.2 to buyer 2 | [postQuote](https://hashscan.io/testnet/transaction/0xd1ff43d14a626332942418a637dc7f8ae2ffe46f34c13e694a7751fad9f7162e) |
+| Buyer 3 "Frugal" posts 6, then 5 | Each: `Refunded` 1 to buyer 1 and 1 to buyer 2, `FinderAccrued` to buyer 3 | [6](https://hashscan.io/testnet/transaction/0x9d5946bd09bb98a2c46e5d05e14df85c1c1c656f44746e540cc7699b46b1abcc), [5](https://hashscan.io/testnet/transaction/0x9098e1e77ba8d2b3cd6f3ffc008ec589729a898fa420d3ddd5f002952f6a4bfc) |
+| Buyer 3 buys at 5 | Sale opened with floor 5, settled | [fund](https://hashscan.io/testnet/transaction/0x90b0c5bd3095b44a206b9b8d2fca330b37b22816e176fa36c03c6d2f4d0d541a), [settle](https://hashscan.io/testnet/transaction/0x2d23fa525caeb0cd23e2fd2d1635d6f6d793b47ff6bba298c9afa6fd4ce3cdeb) |
+| Release | Finder fees, then each floor to the owner's wallet | [job 1](https://hashscan.io/testnet/transaction/0x91258c2063b66c1cb3840d6d2c924090f4ee3bd5c2904e4a332534aba7b61655), [job 2](https://hashscan.io/testnet/transaction/0x64d055c9e922eccab91633fc4e452395ca1b0b7bb03f8788fb8e7bc2c2e06ee2), [job 3](https://hashscan.io/testnet/transaction/0xc841fdd3aff92929d0187fc4208057b14bd230783795a08886386f7d9df6588c) |
 
 | Job | Paid | Refunded | Net price |
 | --- | --- | --- | --- |
@@ -120,37 +122,60 @@ Hedera testnet. Seller and buyers negotiated through a language model. Every has
 | 2 (budget 7) | 7 | 2 | **5** |
 | 3 (budget 5) | 5 | 0 | **5** |
 
-It adds up: 21 paid in, 6 refunded, 15 held as floors, of which 0.2 goes to buyer 2 as finder and
-14.8 to the seller at release. Book
-[`0x13f136bd...c83d5b`](https://levly-app.vercel.app/console/books/0x13f136bd5cc6c833512c5548f3defd3f7ca748b1079d91d8917bc32e53c83d5b)
-shows the same numbers live in the console.
+It adds up: 21 paid in, 6 refunded, 0.6 in finder fees to buyers 2 and 3, 14.4 to the owner.
+The first run, on the earlier deployment, and every problem found on the way are in
+[`docs/PROOF.md`](docs/PROOF.md).
 
-One thing went wrong: buyer 3's own `postQuote` reverted on a timing check, so the price-5 point
-reached Levly through the seller's `setBudget`, which carries no finder. Buyer 3 earned no finder
-fee. The refunds were unaffected. The buyer-side fix is in progress.
+### Does it change what buyers pay?
+
+The same three LLM buyer personas (budgets 9, 7 and 5) bought from the same LLM seller under three
+modes, three trials each, on Hedera testnet:
+
+- **off**: no Levly; the buyer pays the seller directly at the negotiated price.
+- **on-unaware**: Levly settles every sale; the seller's model is not told about it.
+- **on-aware**: Levly settles every sale, and the seller's model is told the Levly rules.
+
+| Mode | Purchases | Mean net price | Spread within a trial (max minus min) | Mean buyer surplus | Seller revenue |
+| --- | --- | --- | --- | --- | --- |
+| off | 9 | 7.00 | 4.00 | 0.00 | 63.0 |
+| on-unaware | 8 | 5.08 | 0.33 | 2.18 | 40.4 |
+| on-aware | 9 | 4.80 | 0.40 | 2.20 | 43.2 |
+
+Without Levly the seller charged each persona its budget (9, 7, 5, every trial). With Levly the
+three buyers of a trial ended up paying within 0.4 of each other, and on average about 2 less.
+The sample is small (26 purchases) and the personas are scripted, so read it as a demonstration of
+the mechanism, not a market study. Three trials (on-unaware 2 and 3, on-aware 2) were run a second
+time because the seller key ran out of HBAR during the first attempt; one purchase in the rerun
+failed the same way on the buyer's side and is excluded. The merged report, with every
+transaction hash, is
+[`agents/results/experiment-merged-2026-12-04T16-00-54-146Z.json`](agents/results/experiment-merged-2026-12-04T16-00-54-146Z.json).
 
 ## Try it yourself
 
-Everything below is a real wallet transaction on Hedera testnet, from the browser.
+Everything below is a real wallet transaction on Hedera testnet, from the browser. Connect a
+wallet on [`/console`](https://levly-app.vercel.app/console); the page adds Hedera testnet
+(chain 296). The wallet needs a little testnet HBAR, and the wallet menu mints test USDC.
 
-1. Open [`/console/prove`](https://levly-app.vercel.app/console/prove) and connect a wallet. The
-   page adds Hedera testnet (chain 296) to the wallet if needed. The account needs a little
-   testnet HBAR for gas.
-2. Mint test USDC with the page's mint button (the token at
-   `0x0a89c896765960c873D243bfD08f3e9A8d85DEBf` has an open `mint`).
-3. Negotiate with `alpha.levly.eth` for `report`. The page resolves the seller through ENS and
-   shows the signed quote with "Signer matches ENS addr(60)".
-4. Buy at that price: post the quote, create the job, ask the seller to set the budget, approve
-   and fund, then download the report, check its sha256 against `levly.deliverable`, and settle.
-5. Get a lower quote from the same seller and post it within 15 minutes of your purchase.
-6. The page decodes the receipt of that one transaction: `PriceLevelled`, the `Refunded` amount to
-   your first purchase, and the finder fee accrued to you, each with a HashScan link.
-7. After the sale's `releaseAt`, press Release on the book page and see `Released` and
-   `FinderPaid`.
+1. **Buy** ([`/console/buy`](https://levly-app.vercel.app/console/buy)). Pick a shop, haggle with
+   its AI seller in the chat, and buy at its latest signed quote: create the job, approve, fund,
+   download the file and check it against the fingerprint on ENS, settle.
+2. **Get refunded.** Haggle again (or let someone else) and press **Post quote** on a lower price
+   within 15 minutes of your purchase. One transaction refunds every earlier buyer the difference
+   and accrues you 10% of it as a finder fee.
+3. **Run a buyer agent** ([`/console/agents`](https://levly-app.vercel.app/console/agents)). Give
+   an agent a budget; it gets its own key in your tab, you fund it, it haggles, posts the price,
+   buys, checks the file, and sends back what it did not spend.
+4. **Sell** ([`/console/sell`](https://levly-app.vercel.app/console/sell)). Name a shop, upload the
+   file, set a list price and a floor, and sign once. The shop gets
+   `<name>.levly.eth`, a product record, an ERC-8004 agent id and its own AI seller.
+5. **My shops** ([`/console/me`](https://levly-app.vercel.app/console/me)). Link payouts so
+   releases pay your wallet, and claim any refund or fee that could not be pushed.
+6. **ENS** ([`/console/ens`](https://levly-app.vercel.app/console/ens)). Change your shop's
+   signing key or endpoint with your own wallet, or check any name.
+7. **Release.** After a sale's `releaseAt`, anyone can press Release on a book and earn a small tip.
 
-[`/console/buy`](https://levly-app.vercel.app/console/buy) is the plain purchase flow, and each
-book page has a Proof panel listing every refund. The same flow also runs from the command line
-with `bun run buyer -- --persona 1` (see [Run locally](#run-locally)).
+The same purchase runs from the command line with `bun run buyer -- --persona 1`, and over HCS-10
+with `bun src/hcs/haggle-client.ts` (see [Run locally](#run-locally)).
 
 ## ENS integration
 
@@ -174,7 +199,12 @@ Freshness: buyers read the resolver's text-change events and refuse a product wh
 `levly.deliverable` changed in the last `WINDOW` seconds. Swapping bytes per buyer would put each
 buyer in its own book, so this check makes that trick slow and visible.
 
-Scripts: `ens/register.ts`, `ens/seller.ts`, `ens/product.ts`. Resolution:
+Ownership: each shop name is rooted in its owner's wallet (`levly.owner`), which holds the
+address records, so the owner can move its shop or change its signer without Levly. Each shop is
+also an ERC-8004 agent, linked both ways: the registry entry points at the shop's agent card, and
+the name carries the ENSIP-25 record `agent-registration[<registry>][<agentId>]`.
+
+Scripts: `ens/register.ts`, `ens/seller.ts`, `ens/product.ts`, `ens/point-levly.ts`. Resolution:
 `packages/levly-sdk/src/ens.ts`.
 
 ## Hedera integration
@@ -189,12 +219,18 @@ Scripts: `ens/register.ts`, `ens/seller.ts`, `ens/product.ts`. Resolution:
 - **Real agent spend.** The inference gateway charges 0.01 test USDC per model call: the agent
   transfers the token on chain 296 and signs the request with `x-payment-sig`, and the gateway
   checks the transfer before forwarding.
+- **HCS-10 agents.** Every shop has a Hedera account, inbound and outbound topics and an HCS-11
+  profile written by its own key as an HCS-1 file. Another agent opens a connection on the inbound
+  topic and haggles in plain messages; the seller answers on the connection topic with the same
+  signed EIP-712 quote the HTTP route returns (`agents/src/hcs/`).
+- **Payouts.** `bindPayout` lets the owner's wallet, by its own signature, receive everything Levly
+  releases for a seller key that lives on a server.
 - **Schedule Service (HIP-1215).** `scheduleRelease` asks the system contract at `0x16b` to call
-  `release` when the last sale in a book is due. On testnet the schedule was created in
-  [0x8ab81112...](https://hashscan.io/testnet/transaction/0x8ab81112e7b7dfb408fd4cea5b3eca26218a9fe45cbfee0ae14b76ba4ff8b7e4) (response code 22, success) and the network itself executed
-  `release` at the booked second in [0x1d5cdb94...](https://hashscan.io/testnet/transaction/0x1d5cdb947f83140e1bf363e5586e68fdd3dcb223c177ab4679d8429426f95bbe), paying the seller for sales 1
-  and 2 and the 0.2 finder fee to buyer 2. No account sent that transaction. Sale 3 was due one
-  second after the block time the schedule ran in, so the seller's watcher released it.
+  `release` 5 seconds after the last sale in a book is due, with Levly paying. On version 4 the
+  schedule was created in [0x4cb287cc...](https://hashscan.io/testnet/transaction/0x4cb287ccc5aab6748088ef95529783f29c6754ba9a31c81c2c380974c7ff143c)
+  (response code 22) and the network itself executed `release` at the booked second in
+  [0x0912e56d...](https://hashscan.io/testnet/transaction/0x0912e56d8820cf3ef2b27e507365476f6e0662a76d544e64dedc26b91daef36b), paying 6
+  to the shop owner's wallet. No account sent that transaction.
 
 ## Architecture
 
@@ -292,13 +328,13 @@ ENS_SELLERS=alpha.levly.eth bun run dev
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Contracts (unit, journeys, attacks, invariants) | `cd contracts && forge test` | 61 passed |
-| SDK | `bun test --cwd packages/levly-sdk` | 41 passed, 1 skipped (needs a live product setting) |
-| ENS scripts | `bun test --cwd ens` | 10 passed |
-| Agents, including local end-to-end | `bun test --cwd agents` | 22 passed |
-| **Total** | | **134 passed, 1 skipped** |
+| Contracts (unit, journeys, attacks, invariants) | `cd contracts && forge test` | 77 passed |
+| SDK | `bun test --cwd packages/levly-sdk` | 45 passed, 1 skipped (needs a live product setting) |
+| ENS scripts, including dry runs against live Sepolia | `bun test --cwd ens` | 23 passed |
+| Agents, including local end-to-end | `bun test --cwd agents` | 60 passed |
+| **Total** | | **205 passed, 1 skipped** |
 
-`contracts/src/Levly.sol` has 95% line coverage. The invariant suite checks, across random
+`contracts/src/Levly.sol` has 95.5% line coverage. The invariant suite checks, across random
 sequences, that Levly's token balance always equals the floors of completed unreleased sales plus
 credits, and that every sale keeps `refunded + floor == price`.
 
@@ -322,12 +358,14 @@ negotiates and the contract enforces every money rule. Details in
   Levly refuses to fund when the core charges fees, but it trusts the admin not to pause or
   upgrade the core.
 - **Testnet only.** Hedera testnet and Sepolia, with a test token anyone can mint.
-- **Scheduled release timing.** The schedule fires at the last `releaseAt` plus one second, and
-  Hedera's block timestamp can trail that second, so the last sale may wait for the next
-  `release` call. A larger margin is a one-line change.
-- **Buyer 3's finder fee** in the live run did not accrue because its `postQuote` was simulated
-  against a block older than the quote's `issuedAt`. Fixed: the seller now dates quotes at chain
-  time minus 10 seconds, and buyers retry once (`agents/test/timing.test.ts`).
+- **Scheduled releases cost real gas.** Booking a release uses about 1.45M gas (about 2.5 HBAR
+  at the testnet gas price of the run), and Levly must hold HBAR for the scheduled call's full 3M
+  gas reserve when it runs, though the call itself cost 0.108 HBAR. The
+  watcher keeps Levly funded for it and otherwise falls back to an ordinary `release`, which anyone
+  can call for a tip.
+- **The seller key is online.** It signs quotes and talks to the escrow, so it sits on a server.
+  It cannot redirect payouts once the owner has bound them, and it cannot change the shop's
+  address or product records.
 
 ## License
 
