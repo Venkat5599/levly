@@ -88,3 +88,42 @@ export function ShopFacts({ m, card, agentId }: { m: MarketJson; card: MarketCar
     </div>
   );
 }
+
+/** Plain-words shop verification for the Buy page summary card. */
+export function shopCheck(m: MarketJson, card: MarketCard | null): { verified: boolean; verifiedText: string | null; problems: string[] } {
+  const s = m.seller;
+  const problems = [
+    ...m.missing.map((x) => `${x} is not set`),
+    ...(s?.error ? [s.error] : []),
+    ...(s && s.levlyMatches === false ? ["this shop's ENS record names a different Levly contract"] : []),
+  ];
+  const verified = card ? card.ens.state === "verified" : !!(s && !s.error && s.levlyMatches && s.products.some((p) => p.deliverableMatches));
+  return { verified, verifiedText: verified ? null : card?.ens.text ?? null, problems };
+}
+
+/** The technical facts behind the Buy page's Details disclosure (rows of a <dl>). */
+export function ShopDetails({ m, card, agentId }: { m: MarketJson; card: MarketCard | null; agentId: string | null }) {
+  const s = m.seller;
+  return (
+    <>
+      <div>
+        <dt>ENS name</dt>
+        <dd>{s ? <a className="cs-link cs-mono" href={ensAppUrl(s.name)} target="_blank" rel="noopener">{s.name}</a> : "n/a"}</dd>
+      </div>
+      <div>
+        <dt>Owner</dt>
+        <dd>{card?.ownerWallet ? <a className="cs-link cs-mono" href={accountUrl(card.ownerWallet)} target="_blank" rel="noopener" title={card.ownerWallet}>{short(card.ownerWallet)}</a> : "Levly demo seller"}</dd>
+      </div>
+      <div>
+        <dt>Signing key</dt>
+        <dd>{s?.signer ? <a className="cs-link cs-mono" href={accountUrl(s.signer)} target="_blank" rel="noopener" title={s.signer}>{short(s.signer)}</a> : "n/a"}</dd>
+      </div>
+      {agentId && (
+        <div>
+          <dt>Agent</dt>
+          <dd><a className="cs-link cs-mono" href={agentPageUrl(agentId)} target="_blank" rel="noopener">#{agentId}</a></dd>
+        </div>
+      )}
+    </>
+  );
+}
