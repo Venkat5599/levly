@@ -1,15 +1,31 @@
-// Recorded testnet facts the landing cites, each checkable on HashScan. Live numbers come from
-// the console loaders instead (see sections/LiveStatus.tsx).
+// Recorded testnet facts the landing cites, each checkable on HashScan and in docs/PROOF.md.
+// Live numbers come from the console loaders instead (see sections/LiveStatus.tsx).
 export const HASHSCAN = "https://hashscan.io/testnet";
 export const txUrl = (hash: string) => `${HASHSCAN}/transaction/${hash}`;
 export const contractUrl = (addr: string) => `${HASHSCAN}/contract/${addr}`;
 
-/** The three-buyer run: buyers paid 9, 7 and 5. Buyer 2's posted quote at 7 refunded buyer 1 two (FIRST_REFUND_TX); the
- *  job budgeted at 5 refunded buyers 1 and 2 two each in its setBudget transaction (PROOF_TX). Totals 4 and 2. */
-export const FIRST_REFUND_TX = "0x41fd220f9364aaa14bfc058320ee3b114fb2f70b296e3d0658caa08a5a245b90";
-export const PROOF_TX = "0xef3b7bd69eeb42a051fd38bb375fed93775fca089b697115e63784e67b181dac";
-/** A release the Hedera Schedule Service executed on its own at the scheduled time (released sales 1 and 2, paid the finder fee). */
-export const SCHEDULED_RELEASE_TX = "0x1d5cdb947f83140e1bf363e5586e68fdd3dcb223c177ab4679d8429426f95bbe";
+const BLOB = "https://github.com/Venkat5599/levly/blob/main";
+/** The three-buyer run on the current contract (version 4), every log decoded. */
+export const PROOF_RUN_URL = `${BLOB}/docs/PROOF.md#three-llm-buyers-at-9-7-and-5`;
+export const PROOF_HCS_URL = `${BLOB}/docs/PROOF.md#hcs-10-shops-as-hedera-agents`;
+export const PROOF_SCHEDULE_URL = `${BLOB}/docs/PROOF.md#scheduled-release-on-version-4`;
+export const README_OPT_IN_URL = "https://github.com/Venkat5599/levly#why-would-a-seller-opt-in";
+export const README_PRICES_URL = "https://github.com/Venkat5599/levly#does-it-change-what-buyers-pay";
+
+/** Version 4 run, book of report.alpha.levly.eth (PROOF.md, "Three LLM buyers at 9, 7 and 5"). */
+export const RUN = {
+  /** Buyer 2 posts 7: Refunded 2 to job 1, FinderAccrued 0.2 to buyer 2, PriceLevelled 7. */
+  quote7: "0xd1ff43d14a626332942418a637dc7f8ae2ffe46f34c13e694a7751fad9f7162e",
+  /** Buyer 3 posts 6: Refunded 1 to job 1 and 1 to job 2, FinderAccrued 0.1 + 0.1 to buyer 3. */
+  quote6: "0x9d5946bd09bb98a2c46e5d05e14df85c1c1c656f44746e540cc7699b46b1abcc",
+  /** Buyer 3 posts 5: Refunded 1 to job 1 and 1 to job 2, FinderAccrued 0.1 + 0.1 to buyer 3. */
+  quote5: "0x9098e1e77ba8d2b3cd6f3ffc008ec589729a898fa420d3ddd5f002952f6a4bfc",
+  /** Release of job 1: 0.2 to buyer 2, 0.2 to buyer 3, 4.6 to the owner's payout wallet. */
+  release1: "0x91258c2063b66c1cb3840d6d2c924090f4ee3bd5c2904e4a332534aba7b61655",
+};
+
+/** Version 4: the network ran `release` at the booked second with no sender and paid 6 to the owner's wallet. */
+export const SCHEDULED_RELEASE_TX = "0x0912e56d8820cf3ef2b27e507365476f6e0662a76d544e64dedc26b91daef36b";
 /** One paid model call: 0.01 test USDC from a buyer agent to the inference gateway. */
 export const GATEWAY_TX = "0xb78306213903df535d957498780671dc377ff992db2488215e45ad5d6ef46b92";
 export const STUDY_URL = "https://arxiv.org/abs/2604.26220";

@@ -6,8 +6,7 @@ import { NAV_PANEL, REPO } from "@/components/landing/site";
 const ITEM = "px-20 py-8 md:px-12 delay-[var(--delay-on-mobile)] text-white/72 flex justify-between items-center md-max:font-500 md-max:font-title hover:text-white transition-all rounded-25 duration-200 header-nav-item md-max:-translate-x-32 md-max:blur-[2px] md-max:opacity-0 !delay-[0s]";
 const LINKS = [
   { label: "How it works", href: "#how-it-works" },
-  { label: "Live proof", href: "#proof" },
-  { label: "Try it", href: "#try" },
+  { label: "Proof", href: "#proof" },
   { label: "FAQ", href: "#faq" },
 ];
 

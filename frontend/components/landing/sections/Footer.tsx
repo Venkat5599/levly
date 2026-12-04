@@ -1,10 +1,12 @@
 import { REPO } from "@/components/landing/site";
+import { PROOF_RUN_URL, README_OPT_IN_URL } from "@/components/landing/facts";
 
+// Footer = destinations; the header nav = sections of this page.
 const SECTIONS: { title: string; links: [string, string][] }[] = [
-  { title: "Levly", links: [["How it works", "#how-it-works"], ["Live proof", "#proof"], ["Try it", "#try"], ["FAQ", "#faq"], ["Console", "/console"]] },
-  { title: "Mechanism", links: [["Why settlement", "#why"], ["Signed quotes", "#features"], ["Level refunds", "#mechanism"], ["Roles", "#roles"]] },
-  { title: "Built on", links: [["ERC-8183 escrow", "#how-it-works"], ["ENS on Sepolia", "#ens"], ["Hedera testnet", "#hedera"]] },
-  { title: "Project", links: [["Repository on GitHub", REPO], ["Prove it", "/console/prove"], ["Buy", "/console/buy"]] },
+  { title: "Use it", links: [["Marketplace", "/console/market"], ["Buy a report", "/console/buy"], ["Run a buyer agent", "/console/agents"], ["Open a shop", "/console/sell"], ["My shops", "/console/me"]] },
+  { title: "Evidence", links: [["Live console", "/console"], ["Recorded run", PROOF_RUN_URL], ["Seller opt-in test", README_OPT_IN_URL]] },
+  { title: "On this page", links: [["How it works", "#how-it-works"], ["Proof", "#proof"], ["ENS", "#ens"], ["Hedera", "#hedera"], ["FAQ", "#faq"]] },
+  { title: "Project", links: [["Repository on GitHub", REPO], ["README", `${REPO}#readme`]] },
 ];
 
 export default function Footer() {
