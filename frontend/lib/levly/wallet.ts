@@ -156,7 +156,7 @@ export async function sendTx(p: Eip1193, account: Address, call: ContractWrite, 
   }
   const hash = await walletClient(p, account).writeContract({ ...(request as object), account, chain: hederaTestnet } as never);
   onHash?.(hash);
-  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
+  const receipt = await waitReceipt(hash);
   if (receipt.status !== "success") throw new Error(`${call.functionName} reverted on chain in ${hash}`);
   return { hash, receipt, events: decodeReceipt(receipt) };
 }
@@ -167,7 +167,7 @@ export async function sendValueTx(p: Eip1193, account: Address, to: Address, val
   const v = (value / 10_000_000_000n) * 10_000_000_000n;
   const hash = await walletClient(p, account).sendTransaction({ account, chain: hederaTestnet, to, value: v });
   onHash?.(hash);
-  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
+  const receipt = await waitReceipt(hash);
   if (receipt.status !== "success") throw new Error(`transfer reverted on chain in ${hash}`);
   return { hash, receipt, events: decodeReceipt(receipt) };
 }
@@ -178,7 +178,7 @@ export async function sendLocalTx(account: LocalAccount, call: ContractWrite, on
   const wc = createWalletClient({ chain: hederaTestnet, transport: http(HEDERA_RPC, { timeout: 30_000, retryCount: 2 }), account });
   const hash = await wc.writeContract(request as never);
   onHash?.(hash);
-  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
+  const receipt = await waitReceipt(hash);
   if (receipt.status !== "success") throw new Error(`${call.functionName} reverted on chain in ${hash}`);
   return { hash, receipt, events: decodeReceipt(receipt) };
 }
@@ -191,12 +191,34 @@ export async function sweepHbar(account: LocalAccount, to: Address): Promise<Sen
   if (value <= 0n) return null;
   const wc = createWalletClient({ chain: hederaTestnet, transport: http(HEDERA_RPC, { timeout: 30_000, retryCount: 2 }), account });
   const hash = await wc.sendTransaction({ to, value, gas: 30_000n, gasPrice });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 2_000 });
+  const receipt = await waitReceipt(hash);
   return { hash, receipt, events: [] };
 }
 
+/** Latest block time. The public relay sometimes answers "block not found" for "latest"; retry, then fall back to this machine's clock (callers already take the max of both). */
 export async function chainTime(): Promise<number> {
-  return Number((await publicClient.getBlock({ blockTag: "latest" })).timestamp);
+  for (let i = 0; i < 3; i++) {
+    try {
+      return Number((await publicClient.getBlock({ blockTag: "latest" })).timestamp);
+    } catch {
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  return Math.floor(Date.now() / 1000);
+}
+
+/** Waits for a receipt, treating "not found" from the relay as "not yet" until the timeout. */
+async function waitReceipt(hash: Hex): Promise<TransactionReceipt> {
+  const t0 = Date.now();
+  for (;;) {
+    try {
+      const r = await publicClient.getTransactionReceipt({ hash });
+      if (r) return r;
+    } catch (e) {
+      if (Date.now() - t0 > 180_000) throw new Error(`No receipt for ${hash} after 3 minutes. Check it on HashScan; it may still confirm. (${(e as Error).message.split("\n")[0]})`);
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 }
 
 export const txUrl = (h: string) => `${HASHSCAN}/transaction/${h}`;
