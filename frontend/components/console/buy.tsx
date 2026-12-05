@@ -53,12 +53,15 @@ function usePersisted<T>(key: string | null, fallback: T): [T, (u: T | ((p: T) =
 /** Job ids the browser has bought from, for the purchases panel before the mirror node catches up. */
 export function rememberJob(account: Address, jobId: string) {
   const key = `levly:jobs:${account.toLowerCase()}`;
-  const list = load<string[]>(key, []);
+  const list = rememberedJobs(account);
   if (!list.includes(jobId)) window.localStorage.setItem(key, JSON.stringify([...list, jobId].slice(-20)));
 }
 export function rememberedJobs(account: Address): string[] {
   try {
-    return JSON.parse(window.localStorage.getItem(`levly:jobs:${account.toLowerCase()}`) ?? "[]") as string[];
+    const v: unknown = JSON.parse(window.localStorage.getItem(`levly:jobs:${account.toLowerCase()}`) ?? "[]");
+    // Older builds saved this list through an object merge, which turned it into {"0": id, ...}.
+    if (Array.isArray(v)) return v.map(String);
+    return v && typeof v === "object" ? Object.values(v as Record<string, unknown>).map(String) : [];
   } catch {
     return [];
   }
