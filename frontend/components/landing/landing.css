@@ -119,4 +119,4 @@ html {--body-dark-muted: #FFFFFF99;--body-dark-loud: #FFFFFFCC;--body-light-bg-g
 .header-scrolled .header-actions .button-dark{background-color:#37373712;box-shadow:inset 0 0 0 1px #1414141f}
 .header-scrolled .header-actions .button-dark:before{background:none}
 .header-scrolled .header-actions .button-dark:hover{background-color:#3737371f}
-.header-scrolled .header-actions .button-dark span{color:var(--body-light-loud)}
+.header-scrolled .header-actions .button-dark span{background-image:none!important;color:#141414!important;-webkit-text-fill-color:#141414}
